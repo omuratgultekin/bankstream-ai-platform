@@ -8,7 +8,7 @@
 
 ![BankStream AI architecture](docs/images/bankstream-architecture.svg)
 
-Mermaid source: [`docs/architecture.mmd`](docs/architecture.mmd).
+Mermaid source: [`docs/architecture.md`](docs/architecture.md).
 
 **Data path:** the event generator publishes transactions to Kafka. Spark writes valid stream events to MinIO Bronze. Airflow schedules a separate Spark batch job that builds Iceberg Silver and Gold tables; PostgreSQL stores the Iceberg catalog metadata. Trino reads those tables for Superset and for M4 model training. MLflow tracks the model run and stores its artifacts; FastAPI loads the trained model and serves local scores. Google Colab is optional, and Kubernetes/AWS/Azure are later phases.
 

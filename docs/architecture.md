@@ -1,3 +1,6 @@
+# BankStream AI architecture
+
+```mermaid
 flowchart LR
   subgraph M1["M1 · Streaming"]
     GEN["Python transaction generator"] -->|transactions| KAFKA[("Kafka · transactions topic")]
@@ -29,3 +32,4 @@ flowchart LR
   COLAB["Google Colab · optional training"] -. optional .-> TRAIN
   M5["M5 later · Kubernetes / Helm"] -. later deployment .-> MODEL_API
   M5 -. later deployment .-> SUPERSET
+```
