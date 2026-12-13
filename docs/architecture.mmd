@@ -1,0 +1,18 @@
+flowchart TB
+  GEN["M1 · Event generator"] --> KAFKA["M1 · Kafka topic"]
+  KAFKA --> STREAM["M1 · Spark streaming"]
+  STREAM --> BRONZE["M1 · MinIO Bronze"]
+  BRONZE --> BATCH["M2 · Spark batch"]
+  AIRFLOW["M2 · Airflow scheduler"] --> BATCH
+  BATCH --> SILVER["M2 · Iceberg Silver"]
+  BATCH --> GOLD["M2 · Iceberg Gold"]
+  POSTGRES["M2 · PostgreSQL Iceberg catalog"] -. catalog metadata .-> SILVER
+  POSTGRES -. catalog metadata .-> GOLD
+  SILVER --> TRINO["M3 · Trino SQL"]
+  GOLD --> TRINO
+  TRINO --> SUPERSET["M3 · Superset dashboard"]
+  TRINO --> TRAIN["M4 · scikit-learn training"]
+  TRAIN --> MLFLOW["M4 · MLflow tracking"]
+  MLFLOW --> API["M4 · FastAPI scoring"]
+  COLAB["Optional · Google Colab"] -. optional training .-> TRAIN
+  CLOUD["Later · Kubernetes / AWS / Azure"] -. later deployment .-> API

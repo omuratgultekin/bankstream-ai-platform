@@ -6,48 +6,9 @@
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  subgraph M1["M1 Streaming"]
-    direction TB
-    GEN[Event generator] --> KAFKA[Kafka topic]
-    KAFKA --> SPARK[Spark streaming]
-    SPARK --> BRONZE[MinIO Bronze]
-  end
+![BankStream AI end-to-end architecture](docs/images/bankstream-architecture.svg)
 
-  subgraph M2["M2 Lakehouse"]
-    direction TB
-    AIRFLOW[Airflow scheduler] --> BATCH[Spark batch]
-    BATCH --> SILVER[Iceberg Silver]
-    BATCH --> GOLD[Iceberg Gold]
-    POSTGRES[PostgreSQL catalog] --> SILVER
-    POSTGRES --> GOLD
-  end
-
-  subgraph M3["M3 Analytics"]
-    direction TB
-    TRINO[Trino SQL] --> SUPERSET[Superset dashboard]
-  end
-
-  subgraph M4["M4 Local ML"]
-    direction TB
-    TRAIN[scikit-learn training] --> MLFLOW[MLflow tracking]
-    MLFLOW --> API[FastAPI scoring]
-  end
-
-  BRONZE --> BATCH
-  SILVER --> TRINO
-  GOLD --> TRINO
-  TRINO --> TRAIN
-
-  subgraph FUTURE["Optional and later"]
-    direction TB
-    COLAB[Google Colab] -. optional training .-> TRAIN
-    CLOUD[Kubernetes AWS Azure] -. later deployment .-> API
-  end
-```
-
-Editable source: [`docs/architecture.md`](docs/architecture.md).
+The diagram is a static, colourful SVG so GitHub displays it directly without waiting for Mermaid rendering. Editable Mermaid source: [`docs/architecture.mmd`](docs/architecture.mmd). [Architecture notes](docs/architecture.md).
 
 **Data path:** the event generator publishes transactions to Kafka. Spark writes valid stream events to MinIO Bronze. Airflow schedules a separate Spark batch job that builds Iceberg Silver and Gold tables; PostgreSQL stores the Iceberg catalog metadata. Trino reads those tables for Superset and for M4 model training. MLflow tracks the model run and stores its artifacts; FastAPI loads the trained model and serves local scores. Google Colab is optional, and Kubernetes/AWS/Azure are later phases.
 
@@ -81,9 +42,7 @@ Ports published on `127.0.0.1` are local to this Mac. Kafka and MinIO use Docker
 
 ## Visual previews
 
-These repository SVGs are illustrative previews of the architecture, dashboard, MLflow run, and API docs layouts. They are not direct runtime screenshots. The dashboard’s eight chart queries and M4 training/API checks were verified by acceptance tests.
-
-![BankStream AI architecture preview](docs/images/bankstream-architecture.svg)
+The following repository SVGs are illustrative previews of the dashboard, MLflow run, and API docs layouts. They are not direct runtime screenshots. The dashboard’s eight chart queries and M4 training/API checks were verified by acceptance tests.
 
 ![BankStream Transaction Monitoring dashboard preview](docs/images/bankstream-dashboard-preview.svg)
 
