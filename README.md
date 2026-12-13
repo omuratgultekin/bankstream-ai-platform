@@ -32,11 +32,11 @@ flowchart LR
   subgraph M4["M4 · Local ML and serving"]
     TRAIN["scikit-learn training job"] -->|experiment, metrics, model| MLFLOW[("MLflow · run store + artifacts")]
     TRINO -->|Silver training data| TRAIN
-    MLFLOW -->|load selected model| API
+    MLFLOW -->|load selected model| MODEL_API["FastAPI scoring API"]
   end
 
   COLAB["Google Colab · optional training"] -. optional .-> TRAIN
-  M5["M5 later · Kubernetes / Helm"] -. later deployment .-> API
+  M5["M5 later · Kubernetes / Helm"] -. later deployment .-> MODEL_API
   M5 -. later deployment .-> SUPERSET
 ```
 
