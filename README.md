@@ -19,8 +19,8 @@ flowchart LR
     BRONZE --> SPARK_BATCH
     SPARK_BATCH -->|Iceberg tables| SILVER[("MinIO · Silver")]
     SPARK_BATCH -->|Iceberg aggregates| GOLD[("MinIO · Gold")]
-    PG[("PostgreSQL · Iceberg catalog metadata")] -. catalog .- SILVER
-    PG -. catalog .- GOLD
+    PG[("PostgreSQL · Iceberg catalog metadata")] -. catalog .-> SILVER
+    PG -. catalog .-> GOLD
     TRINO["Trino · SQL"] -->|read Iceberg| SILVER
     TRINO -->|read Iceberg| GOLD
   end
