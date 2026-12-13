@@ -78,6 +78,10 @@ def ensure_dataset(database, schema, table_name, main_dttm_col, metrics):
                     metric_type=metric_type,
                 )
             )
+    if table_name == "daily_transaction_summary":
+        for metric in dataset.metrics:
+            if metric.metric_name == "synthetic_suspicious_rate":
+                metric.d3format = ".2%"
     dataset.fetch_metadata()
     db.session.flush()
     return dataset
@@ -222,20 +226,22 @@ def provision():
         (
             "Synthetic suspicious transactions by country",
             gold,
-            "echarts_bar",
+            "pie",
             {
                 **base,
-                "x_axis": "country",
-                "metrics": ["sum__suspicious_count"],
-                "order_desc": True,
-                "show_bar_value": True,
-                "show_legend": False,
+                "groupby": ["country"],
+                "metric": "sum__suspicious_count",
+                "show_labels": True,
+                "show_legend": True,
+                "donut": True,
+                "number_format": "SMART_NUMBER",
+                "pie_label_type": "key_value_percent",
             },
         ),
         (
             "Total transactions",
             gold,
-            "big_number",
+            "big_number_total",
             {
                 **base,
                 "metric": "sum__transaction_count",
@@ -246,7 +252,7 @@ def provision():
         (
             "Average transaction amount",
             gold,
-            "big_number",
+            "big_number_total",
             {
                 **base,
                 "metric": "average_transaction_amount",
@@ -257,34 +263,34 @@ def provision():
         (
             "Volume by merchant category",
             gold,
-            "echarts_bar",
+            "pie",
             {
                 **base,
-                "x_axis": "merchant_category",
-                "metrics": ["sum__transaction_count"],
-                "order_desc": True,
-                "show_bar_value": True,
-                "show_legend": False,
+                "groupby": ["merchant_category"],
+                "metric": "sum__transaction_count",
+                "show_labels": True,
+                "show_legend": True,
+                "donut": True,
+                "number_format": "SMART_NUMBER",
+                "pie_label_type": "key_value_percent",
             },
         ),
         (
             "Synthetic suspicious rate by category",
             gold,
-            "echarts_bar",
+            "table",
             {
                 **base,
-                "x_axis": "merchant_category",
-                "metrics": ["synthetic_suspicious_rate"],
-                "order_desc": True,
-                "show_bar_value": True,
-                "show_legend": False,
-                "y_axis_format": ".1%",
+                "columns": ["merchant_category"],
+                "metrics": ["sum__transaction_count", "sum__suspicious_count", "synthetic_suspicious_rate"],
+                "order_by_cols": ["[\"synthetic_suspicious_rate\", true]"],
+                "page_length": 10,
             },
         ),
         (
             "Synthetic suspicious events",
             gold,
-            "big_number",
+            "big_number_total",
             {
                 **base,
                 "metric": "sum__suspicious_count",

@@ -100,6 +100,14 @@ def main() -> None:
     dashboards = results("/api/v1/dashboard/")
     names = {item.get("table_name") for item in datasets}
     chart_names = {item.get("slice_name") for item in charts}
+    supported_viz_types = {"echarts_timeseries_line", "pie", "big_number_total", "table"}
+    invalid_viz_types = {
+        (item.get("slice_name"), item.get("viz_type"))
+        for item in charts
+        if item.get("viz_type") not in supported_viz_types
+    }
+    if invalid_viz_types:
+        raise RuntimeError(f"Unsupported dashboard visualization types: {invalid_viz_types}")
     dashboard_names = {item.get("dashboard_title") for item in dashboards}
     if "BankStream Trino" not in {item.get("database_name") for item in databases}:
         raise RuntimeError("BankStream Trino connection was not provisioned")
@@ -141,7 +149,7 @@ def main() -> None:
                     "filters": [],
                     "extras": {"having": "", "where": ""},
                     "applied_time_extras": {},
-                    "columns": form_data.get("groupby", []),
+                    "columns": form_data.get("groupby", form_data.get("columns", [])),
                     "metrics": form_data.get("metrics", [form_data.get("metric")]),
                     "orderby": [],
                     "annotation_layers": [],
