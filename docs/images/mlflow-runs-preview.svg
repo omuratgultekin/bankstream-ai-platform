@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
+  <title id="title">Illustrative MLflow model runs preview</title>
+  <desc id="desc">Portfolio preview of the BankStream MLflow experiment, showing the tracked LogisticRegression run and synthetic holdout metrics.</desc>
+  <rect width="1280" height="720" fill="#f5f7fb"/>
+  <rect width="1280" height="64" fill="#fff"/>
+  <text x="34" y="41" font-family="Arial,sans-serif" font-size="24" font-weight="700" fill="#172b4d">mlflow</text>
+  <text x="1150" y="39" font-family="Arial,sans-serif" font-size="14" fill="#5c6f88">Local tracking · M4</text>
+  <rect x="0" y="64" width="238" height="656" fill="#fff"/>
+  <rect x="20" y="104" width="198" height="42" rx="8" fill="#e9f2ff"/>
+  <text x="40" y="131" font-family="Arial,sans-serif" font-size="16" font-weight="700" fill="#1557a0">Experiments</text>
+  <text x="40" y="190" font-family="Arial,sans-serif" font-size="14" fill="#6b7c93">bankstream-synthetic-</text>
+  <text x="40" y="213" font-family="Arial,sans-serif" font-size="14" fill="#6b7c93">transaction-risk</text>
+  <text x="40" y="270" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#243b53">Runs</text>
+  <rect x="20" y="288" width="198" height="40" rx="8" fill="#edf2f7"/>
+  <text x="40" y="314" font-family="Arial,sans-serif" font-size="14" fill="#243b53">Models</text>
+  <text x="40" y="365" font-family="Arial,sans-serif" font-size="14" fill="#243b53">Model registry</text>
+
+  <text x="280" y="120" font-family="Arial,sans-serif" font-size="14" fill="#708198">Experiments / bankstream-synthetic-transaction-risk</text>
+  <text x="280" y="170" font-family="Arial,sans-serif" font-size="30" font-weight="700" fill="#172b4d">Runs</text>
+  <text x="280" y="204" font-family="Arial,sans-serif" font-size="15" fill="#62748a">Tracked model, parameters, evaluation metrics, and artifacts</text>
+  <rect x="280" y="232" width="960" height="64" rx="10" fill="#fff" stroke="#d9e2ec"/>
+  <text x="302" y="272" font-family="Arial,sans-serif" font-size="15" fill="#52657a">Search runs</text>
+  <rect x="1090" y="246" width="126" height="36" rx="8" fill="#1557a0"/>
+  <text x="1111" y="269" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#fff">New run</text>
+
+  <rect x="280" y="320" width="960" height="66" rx="8" fill="#e8f3ff"/>
+  <text x="302" y="360" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#455a70">RUN NAME</text>
+  <text x="700" y="360" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#455a70">MODEL FAMILY</text>
+  <text x="896" y="360" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#455a70">TEST AVERAGE PRECISION</text>
+  <text x="1134" y="360" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#455a70">FPR</text>
+
+  <rect x="280" y="386" width="960" height="82" rx="8" fill="#fff" stroke="#d9e2ec"/>
+  <circle cx="308" cy="427" r="7" fill="#168b78"/>
+  <text x="330" y="423" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#1557a0">logistic-regression-temporal-baseline</text>
+  <text x="330" y="446" font-family="Arial,sans-serif" font-size="12" fill="#7b8794">run 0ea55e3a · chronological holdout</text>
+  <text x="700" y="434" font-family="Arial,sans-serif" font-size="15" fill="#243b53">LogisticRegression</text>
+  <text x="956" y="434" font-family="Arial,sans-serif" font-size="15" fill="#243b53">1.00</text>
+  <text x="1144" y="434" font-family="Arial,sans-serif" font-size="15" fill="#243b53">0.00</text>
+
+  <rect x="280" y="494" width="960" height="116" rx="10" fill="#fff" stroke="#d9e2ec"/>
+  <text x="304" y="527" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#455a70">RUN PARAMETERS</text>
+  <text x="304" y="560" font-family="Arial,sans-serif" font-size="14" fill="#52657a">Time split</text>
+  <text x="430" y="560" font-family="Arial,sans-serif" font-size="14" fill="#243b53">60 / 20 / 20 chronological</text>
+  <text x="740" y="560" font-family="Arial,sans-serif" font-size="14" fill="#52657a">Features</text>
+  <text x="842" y="560" font-family="Arial,sans-serif" font-size="14" fill="#243b53">5 allow-listed raw fields</text>
+  <text x="304" y="588" font-family="Arial,sans-serif" font-size="13" fill="#7b8794">Illustrative preview based on the local M4 run; it is not a direct UI screenshot.</text>
+
+  <rect x="280" y="634" width="960" height="52" rx="8" fill="#fff8e6" stroke="#f0d58c"/>
+  <text x="302" y="666" font-family="Arial,sans-serif" font-size="14" fill="#735c1e">Synthetic labels are amount-driven demo scenarios, not verified fraud outcomes.</text>
+</svg>

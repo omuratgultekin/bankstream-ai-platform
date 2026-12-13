@@ -4,7 +4,43 @@
 
 > This is an independent portfolio implementation using deterministic synthetic data. It is not a production banking system. Scenario flags are not verified fraud, and no bank deployment or fraud reduction is claimed.
 
-![BankStream AI architecture](docs/images/bankstream-architecture.svg)
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph M1["M1 · Streaming"]
+    GEN["Python transaction generator"] -->|transactions| KAFKA[("Kafka · transactions topic")]
+    KAFKA -->|event stream| SPARK_STREAM["Spark Structured Streaming"]
+    SPARK_STREAM -->|validated Parquet + checkpoint| BRONZE[("MinIO · Bronze")]
+  end
+
+  subgraph M2["M2 · Lakehouse and orchestration"]
+    AIRFLOW["Airflow DAG"] -->|schedule and quality gates| SPARK_BATCH["Spark batch transformation"]
+    BRONZE --> SPARK_BATCH
+    SPARK_BATCH -->|Iceberg tables| SILVER[("MinIO · Silver")]
+    SPARK_BATCH -->|Iceberg aggregates| GOLD[("MinIO · Gold")]
+    PG[("PostgreSQL · Iceberg catalog metadata")] -. catalog .- SILVER
+    PG -. catalog .- GOLD
+    TRINO["Trino · SQL"] -->|read Iceberg| SILVER
+    TRINO -->|read Iceberg| GOLD
+  end
+
+  subgraph M3["M3 · Analytics"]
+    SUPERSET["Superset dashboard"] -->|SQL queries| TRINO
+  end
+
+  subgraph M4["M4 · Local ML and serving"]
+    TRAIN["scikit-learn training job"] -->|experiment, metrics, model| MLFLOW[("MLflow · run store + artifacts")]
+    TRINO -->|Silver training data| TRAIN
+    MLFLOW -->|load selected model| API
+  end
+
+  COLAB["Google Colab · optional training"] -. optional .-> TRAIN
+  M5["M5 later · Kubernetes / Helm"] -. later deployment .-> API
+  M5 -. later deployment .-> SUPERSET
+```
+
+**Data path:** the event generator publishes transactions to Kafka. Spark writes valid stream events to MinIO Bronze. Airflow schedules a separate Spark batch job that builds Iceberg Silver and Gold tables; PostgreSQL stores the Iceberg catalog metadata. Trino reads those tables for Superset and for M4 model training. MLflow tracks the model run and stores its artifacts; FastAPI loads the trained model and serves local scores. Google Colab is optional, and Kubernetes/AWS/Azure are later phases.
 
 ## What works today
 
@@ -16,7 +52,35 @@
 | **M4 · Local ML baseline** | Silver → chronological 60/20/20 evaluation → leakage-checked scikit-learn pipeline → MLflow tracking/artifacts → FastAPI scoring. |
 | **Next · M5** | Local Kubernetes/Helm, then cloud deployment planning for AWS and Azure. |
 
+## Services and connections
+
+| Component | Purpose | Connects to | Mac access |
+|---|---|---|---|
+| Python generator | Creates deterministic synthetic transactions | Kafka advertised host listener | Run from the repo with `make producer`; Kafka at `localhost:29092` |
+| Kafka | Buffers the `transactions` event stream | Spark consumer | `localhost:29092` (host), `kafka:9092` (Compose network) |
+| Spark Structured Streaming | Validates events and writes Bronze Parquet/checkpoints | Kafka, MinIO S3 API | Compose job; no browser UI |
+| MinIO | Stores Bronze, Silver, Gold, checkpoints, and Iceberg data files | Spark, Airflow, Trino | [Console](http://localhost:9001) · S3 API `localhost:9000` |
+| Airflow | Schedules batch transformations and quality gates | Spark job, MinIO, PostgreSQL catalog | [UI](http://localhost:8080) |
+| PostgreSQL | Stores Iceberg JDBC catalog metadata | Spark/Iceberg, Trino | `localhost:5432` |
+| Trino | SQL query engine over Iceberg tables | MinIO data + PostgreSQL catalog | [UI/API](http://localhost:8081) |
+| Superset | Transaction monitoring dashboards | Trino SQL | [Dashboard](http://localhost:8082) |
+| M4 trainer | Reads Silver, trains/evaluates the baseline | Trino, MLflow | Run with `./scripts/train-m4.sh`; no long-running UI |
+| MLflow | Tracks experiments, metrics, and saved model artifacts | M4 trainer, FastAPI | [Tracking UI](http://127.0.0.1:5000) |
+| FastAPI model API | Scores one transaction with the selected model | MLflow model artifacts | [API docs](http://localhost:8000/docs) · `POST /score` |
+
+Ports published on `127.0.0.1` are local to this Mac. Kafka and MinIO use Docker’s published host ports. Inside Compose, services reach one another by service name (for example, `trino:8080` and `minio:9000`). Spark has no Compose health check; check its container state and logs with `./scripts/status.sh` and `docker compose logs spark`.
+
+## Visual previews
+
+These repository SVGs are illustrative previews of the architecture, dashboard, MLflow run, and API docs layouts. They are not direct runtime screenshots. The dashboard’s eight chart queries and M4 training/API checks were verified by acceptance tests.
+
+![BankStream AI architecture preview](docs/images/bankstream-architecture.svg)
+
 ![BankStream Transaction Monitoring dashboard preview](docs/images/bankstream-dashboard-preview.svg)
+
+![BankStream MLflow model run preview](docs/images/mlflow-runs-preview.svg)
+
+![BankStream FastAPI scoring docs preview](docs/images/fastapi-scoring-preview.svg)
 
 The dashboard covers event volume over time, country distribution, synthetic scenario flags, transaction totals, average amount, and merchant-category volume and rates. The timeline represents the short generated sample window, not a long-running operational trend.
 
