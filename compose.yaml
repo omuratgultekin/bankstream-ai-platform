@@ -81,7 +81,67 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set_MINIO_ROOT_USER_in_.env}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set_MINIO_ROOT_PASSWORD_in_.env}
     command: ["/opt/spark/bin/spark-submit", "--master", "local[2]", "--conf", "spark.jars.ivySettings=/app/spark/ivysettings.xml", "--packages", "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5,org.apache.hadoop:hadoop-aws:3.3.4", "/app/spark/stream_to_minio.py"]
+  airflow:
+    build: {context: ., dockerfile: airflow/Dockerfile}
+    platform: linux/arm64
+    restart: unless-stopped
+    profiles: ["m2"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      init-minio: {condition: service_completed_successfully}
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT: "60"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/data/airflow.db
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "false"
+      PYTHONPATH: /opt/bankstream
+      BANKSTREAM_BRONZE_PATH: s3a://bankstream/bronze/transactions-v2/
+      BANKSTREAM_WAREHOUSE: s3://bankstream/warehouse
+      S3_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set_MINIO_ROOT_USER_in_.env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set_MINIO_ROOT_PASSWORD_in_.env}
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: bankstream
+      POSTGRES_USER: bankstream
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set_POSTGRES_PASSWORD_in_.env}
+    ports: ["127.0.0.1:8080:8080"]
+    volumes:
+      - airflow-data:/opt/airflow/data
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ./lakehouse:/opt/bankstream/lakehouse:ro
+      - ./spark/ivysettings.xml:/opt/bankstream/ivysettings.xml:ro
+    command: ["airflow", "standalone"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health >/dev/null"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+    mem_limit: 3g
+  trino:
+    image: trinodb/trino:484
+    platform: linux/arm64
+    restart: unless-stopped
+    profiles: ["m2"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      init-minio: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set_POSTGRES_PASSWORD_in_.env}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set_MINIO_ROOT_USER_in_.env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set_MINIO_ROOT_PASSWORD_in_.env}
+    ports: ["127.0.0.1:8081:8080"]
+    volumes:
+      - ./trino/catalog:/etc/trino/catalog:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/v1/info >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    mem_limit: 3g
 volumes:
   kafka-data:
   postgres-data:
   minio-data:
+  airflow-data:

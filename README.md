@@ -45,6 +45,21 @@ MinIO console: http://localhost:9001 (credentials are in `.env`). Kafka is expos
 
 Observed M1 deployment and acceptance results are recorded in [docs/m1-acceptance-results.md](docs/m1-acceptance-results.md).
 
+## M2 lakehouse and orchestration
+
+M2 adds an optional Compose profile with Airflow and Trino. The scheduled Airflow DAG reads M1 Bronze Parquet, applies schema normalization and fail-closed quality checks, then refreshes Silver transactions and Gold daily aggregates as Iceberg tables. PostgreSQL hosts the Iceberg JDBC catalog; MinIO stores Iceberg data and metadata. Trino reads those same tables for SQL analytics. The batch task runs Spark locally inside the Airflow container, so the scheduler does not take over the continuous M1 streaming job.
+
+Start M1 plus M2, then run the end-to-end M2 acceptance (Airflow DAG trigger and Trino reconciliation):
+
+```bash
+./scripts/start-m2.sh
+./scripts/m2-acceptance.sh
+```
+
+Airflow UI: http://localhost:8080. Trino HTTP endpoint: http://localhost:8081. Stop only M2 services while retaining their metadata and the shared M1 volumes with `./scripts/stop-m2.sh`; `./scripts/stop.sh` stops the full Compose stack. `make test-unit` and `make m2-acceptance` are also available.
+
+M2 data-quality gates require non-empty Bronze, unique/non-null transaction IDs, non-negative non-null amounts, and non-null event time and reporting dimensions. Silver and Gold tables are full-refresh snapshots, making reruns idempotent for the current small demo dataset. Labels remain synthetic scenario flags, not validated fraud outcomes.
+
 ## Stop / reset
 
 `docker compose down` stops containers and retains data. `docker compose down -v` also deletes local Kafka, PostgreSQL, and MinIO volumes.

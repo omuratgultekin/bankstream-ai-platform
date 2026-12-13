@@ -1,0 +1,134 @@
+# BankStream AI — Project Context & Handoff
+
+**Status:** M1 and M2 implemented and acceptance-tested.  
+**Purpose:** Portable, demonstrable banking data engineering + AI/ML portfolio project.  
+**Last updated:** 2026-12-13.
+
+## Current implementation status
+
+- M1 Compose stack and Kafka → Spark Structured Streaming → MinIO Bronze pipeline are implemented and documented in `docs/m1-acceptance-results.md`.
+- M2 Airflow-scheduled Spark batch transformations, quality gates, Iceberg JDBC catalog backed by PostgreSQL, and Trino access over MinIO are implemented and acceptance-tested; observed results are in `docs/m2-acceptance-results.md`.
+- Google Colab remains optional for future ML training. AWS and Azure remain later deployment phases.
+
+## 1. Background and portfolio integrity
+
+The inspiration is an architecture proposal prepared in response to an RFP for a major bank. The original work was **solution architecture and proposal design**, not a claim that the bank deployed this solution. BankStream AI is a **new, independent, synthetic-data implementation** intended to demonstrate the architecture hands-on. Do not claim production banking deployment, measured performance improvements, or fraud reduction unless independently tested and evidenced.
+
+## 2. Objectives
+
+- Build a reproducible end-to-end local demo, then migrate to Kubernetes, AWS, and Azure.
+- Cover batch and real-time ingestion, data lakehouse, SQL analytics, BI, model training, experiment tracking, and model serving.
+- Produce documented code, tests, architecture diagrams, and a 5–10-minute interview demo.
+- Learn and publish reusable technical explanations, with a credible GitHub portfolio.
+
+## 3. Environment and priorities
+
+1. **First:** macOS Apple Silicon (previously discussed M1 Max), Docker Compose. Actual Docker installation, RAM, disk space, and ARM64 image compatibility must be checked before starting.
+2. **Optional:** Google Colab for heavier model training or GPUs. User has a Google AI/One subscription; Colab compute-unit entitlement and any claimed credits are **unverified**. GPU is unnecessary for initial scikit-learn models.
+3. **Then:** Local Kubernetes (e.g. k3d), Helm, optionally KServe.
+4. **Then:** AWS EKS/S3 and Azure AKS/Blob or ADLS Gen2; prepare reusable Terraform/Helm configuration. Cloud costs and clean-up must be controlled.
+
+## 4. Target logical architecture
+
+Synthetic transaction generator -> Apache Kafka -> Spark Structured Streaming -> S3-compatible MinIO object store -> Parquet/Iceberg Bronze/Silver/Gold tables -> Trino -> Apache Superset.
+
+Parallel/batch source: PostgreSQL -> (later) Debezium CDC -> Kafka; Airflow orchestrates scheduled batch ETL, validation, and ML retraining, **not** continuous Spark streaming execution.
+
+ML path: curated lakehouse data -> Jupyter/PySpark as appropriate -> scikit-learn baseline fraud classifier -> MLflow tracking/model registry -> FastAPI inference endpoint; later Kubeflow/KServe/Feast if justified. Stream inference integration is a later enhancement.
+
+## 5. Technology decisions
+
+| Capability | Initial choice | Later / rationale |
+|---|---|---|
+| Event streaming | Apache Kafka | Real-time financial events |
+| Operational source | PostgreSQL | Debezium CDC after baseline |
+| Stream/batch compute | Apache Spark / PySpark | Structured Streaming and ETL |
+| Scheduling | Apache Airflow | Add after initial data path |
+| Object storage | MinIO | AWS S3; Azure adapter / ADLS |
+| Data format/table layer | Parquet, then Apache Iceberg | Start simple; add Iceberg when SQL table integration is ready |
+| Query | Trino | Interactive analytics |
+| BI | Apache Superset | Fraud/transaction dashboards |
+| ML | scikit-learn | Baselines before heavier models |
+| Experiments | MLflow | Reproducible tracking |
+| Serving | FastAPI | Later KServe on Kubernetes |
+| Deployment | Docker Compose | Later Kubernetes/Helm/Terraform |
+
+Do **not** add Hive, Drill, Delta, Feast, Kubeflow, KServe, and other components all at once. They are possible later extensions, not initial dependencies.
+
+## 6. Milestones and gates
+
+### M1 — Local foundation / first working vertical slice
+- Compose services: Kafka, PostgreSQL, MinIO; Spark job environment.
+- Python synthetic transaction generator, including normal/suspicious scenarios.
+- Producer and consumer; Kafka topic/schema with stable transaction IDs.
+- Spark Structured Streaming reads Kafka and writes validated Parquet to MinIO; checkpointing and replay/idempotency strategy.
+- Health checks, setup scripts, tests, concise README.
+- **Acceptance:** Generate 1,000 synthetic events; ingest via Kafka, process with Spark, write to MinIO, verify unique IDs and counts. Test restart/replay and malformed events; record actual results.
+
+### M2 — Lakehouse and orchestration
+- Bronze/Silver/Gold transformations, schema and quality checks.
+- Airflow DAGs for batch ingestion and scheduled transformations.
+- Introduce Iceberg and Trino with tested compatibility.
+- Add PostgreSQL CDC via Debezium only after the baseline is stable.
+
+### M3 — Analytics
+- Superset dashboards: volume, time, geography, suspicious transactions, segment breakdown.
+- SQL queries and repeatable demo data.
+
+### M4 — AI/ML and serving
+- Synthetic fraud labels with documented assumptions and limitations.
+- Feature engineering, temporal train/validation/test splits, leakage checks.
+- scikit-learn baseline(s), MLflow experiment tracking and model selection.
+- Metrics: precision, recall, PR-AUC, false-positive rate, latency.
+- FastAPI scoring endpoint, tests, reproducible training.
+
+### M5 — Kubernetes and multi-cloud
+- k3d/Kubernetes, Helm; later KServe where beneficial.
+- AWS EKS/S3, then Azure AKS/Blob/ADLS; Terraform modules.
+- Cost controls, teardown instructions, CI/CD, portability checks.
+
+### M6 — Portfolio and demo
+- Architecture and data-flow diagrams, ADRs, GitHub README.
+- Honest benchmark and operational evidence.
+- 5–10-minute scripted live demo and short portfolio case study.
+
+## 7. Repository proposal
+
+```text
+bankstream-ai-platform/
+├── README.md
+├── PROJECT_CONTEXT.md
+├── docs/
+├── infrastructure/
+│   ├── docker/
+│   ├── kubernetes/
+│   └── terraform/{aws,azure}/
+├── data-generator/
+├── ingestion/
+├── spark-jobs/
+├── airflow/dags/
+├── lakehouse/
+├── analytics/
+├── ml/{notebooks,training,evaluation}/
+├── serving/
+├── tests/
+└── demo/
+```
+
+## 8. Engineering and documentation principles
+
+- Synthetic, non-sensitive data only. Document synthetic-label limitations; do not represent model predictions as bank-grade fraud prevention.
+- Every milestone requires real commands, observed results, and automated acceptance tests. Do not mark complete on code generation alone.
+- Favor ARM64-compatible pinned container images, persistent volumes, deterministic seeds, environment templates, and resource limits.
+- No hard-coded credentials; use `.env.example`, secrets handling, and `.gitignore`.
+- Track data lineage, duplicate handling, event-time vs processing-time, replay behavior, and dead-letter/error handling.
+- Keep cloud resources off when not needed; provide explicit teardown.
+- Maintain a clear distinction between **proposed**, **implemented**, and **tested** components.
+
+## 9. Next milestone
+
+M1 and M2 are complete and acceptance-tested. Begin M3 (analytics) next: add Superset as an optional Compose service, connect it to the Trino Iceberg catalog, create dashboard queries for volume, time, geography, synthetic suspicious flags, and merchant/customer segments, and record actual dashboard and query results. Preserve the existing M1 and M2 acceptance flows. Google Colab remains optional for future ML training; AWS/Azure remain later deployment phases.
+
+**Suggested next-chat instruction:**
+
+> Continue BankStream AI from the repository `PROJECT_CONTEXT.md`. M1 and M2 are implemented and acceptance-tested; see `docs/m1-acceptance-results.md` and `docs/m2-acceptance-results.md`. Begin M3 with Superset dashboards over the existing Trino Iceberg tables. Inspect the running Compose stack first, keep synthetic-data limitations explicit, and run/report real acceptance checks. Keep Google Colab optional for ML training and AWS/Azure for later deployment phases.
