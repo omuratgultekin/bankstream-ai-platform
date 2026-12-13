@@ -1,6 +1,6 @@
 # BankStream AI — Project Context & Handoff
 
-**Status:** M1 and M2 implemented and acceptance-tested.  
+**Status:** M1, M2, and M3 implemented and acceptance-tested.
 **Purpose:** Portable, demonstrable banking data engineering + AI/ML portfolio project.  
 **Last updated:** 2026-12-13.
 
@@ -8,6 +8,7 @@
 
 - M1 Compose stack and Kafka → Spark Structured Streaming → MinIO Bronze pipeline are implemented and documented in `docs/m1-acceptance-results.md`.
 - M2 Airflow-scheduled Spark batch transformations, quality gates, Iceberg JDBC catalog backed by PostgreSQL, and Trino access over MinIO are implemented and acceptance-tested; observed results are in `docs/m2-acceptance-results.md`.
+- M3 Superset on the optional Compose profile is connected to Trino and provisions two datasets, eight charts, and the `BankStream Transaction Monitoring` dashboard; all eight chart queries and combined M2/M3 acceptance checks passed. Results are in `docs/m3-acceptance-results.md`.
 - Google Colab remains optional for future ML training. AWS and Azure remain later deployment phases.
 
 ## 1. Background and portfolio integrity
@@ -125,10 +126,10 @@ bankstream-ai-platform/
 - Keep cloud resources off when not needed; provide explicit teardown.
 - Maintain a clear distinction between **proposed**, **implemented**, and **tested** components.
 
-## 9. Next milestone
+## 9. Current milestone and next steps
 
-M1 and M2 are complete and acceptance-tested. Begin M3 (analytics) next: add Superset as an optional Compose service, connect it to the Trino Iceberg catalog, create dashboard queries for volume, time, geography, synthetic suspicious flags, and merchant/customer segments, and record actual dashboard and query results. Preserve the existing M1 and M2 acceptance flows. Google Colab remains optional for future ML training; AWS/Azure remain later deployment phases.
+M1, M2, and M3 are complete and acceptance-tested. Start all services through M3 with `./scripts/start-m3.sh`; rerun the combined M2/M3 acceptance checks with `./scripts/m3-acceptance.sh`. Next begin M4 (ML baseline and serving) following the leakage, temporal split, and synthetic-label constraints above. Google Colab remains optional for future ML training; AWS/Azure remain later deployment phases.
 
 **Suggested next-chat instruction:**
 
-> Continue BankStream AI from the repository `PROJECT_CONTEXT.md`. M1 and M2 are implemented and acceptance-tested; see `docs/m1-acceptance-results.md` and `docs/m2-acceptance-results.md`. Begin M3 with Superset dashboards over the existing Trino Iceberg tables. Inspect the running Compose stack first, keep synthetic-data limitations explicit, and run/report real acceptance checks. Keep Google Colab optional for ML training and AWS/Azure for later deployment phases.
+> Continue BankStream AI from the repository `PROJECT_CONTEXT.md`. M1, M2, and M3 are implemented and acceptance-tested; see `docs/m1-acceptance-results.md`, `docs/m2-acceptance-results.md`, and `docs/m3-acceptance-results.md`. Begin M4, keeping synthetic-data limitations explicit. Google Colab remains optional for ML training and AWS/Azure are later deployment phases.

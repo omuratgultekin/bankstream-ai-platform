@@ -7,9 +7,10 @@ if ! docker info >/dev/null 2>&1; then
   echo "Docker is not reachable through context '$DOCKER_CONTEXT'. Open OrbStack and wait for its engine."
   exit 1
 fi
-docker compose --profile jobs --profile m2 ps -a
+docker compose --profile jobs --profile m2 --profile m3 ps -a
 echo "MinIO console: http://localhost:9001"
 echo "Kafka host listener: localhost:29092"
 echo "PostgreSQL: localhost:5432"
 echo "Airflow (M2): http://localhost:8080"
 echo "Trino (M2): http://localhost:8081"
+echo "Superset (M3): http://localhost:8082"

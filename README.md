@@ -60,6 +60,17 @@ Airflow UI: http://localhost:8080. Trino HTTP endpoint: http://localhost:8081. S
 
 M2 data-quality gates require non-empty Bronze, unique/non-null transaction IDs, non-negative non-null amounts, and non-null event time and reporting dimensions. Silver and Gold tables are full-refresh snapshots, making reruns idempotent for the current small demo dataset. Labels remain synthetic scenario flags, not validated fraud outcomes.
 
+## M3 analytics dashboard
+
+M3 adds Superset on the optional `m3` Compose profile, enabled together with `m2` because the dashboard reads through Trino. It provisions Silver/Gold datasets plus an eight-chart BankStream dashboard on first start. The local Superset metadata and dashboards persist in `superset-home`; generated local-only credentials are stored in ignored `.env` with restrictive file permissions.
+
+```bash
+./scripts/start-m3.sh
+./scripts/m3-acceptance.sh
+```
+
+Open Superset at http://localhost:8082 and sign in with `SUPERSET_ADMIN_USERNAME` and `SUPERSET_ADMIN_PASSWORD` from `.env`. The dashboard is “BankStream Transaction Monitoring”. `./scripts/stop-m3.sh` stops Superset while retaining its volume; `./scripts/status.sh` shows all milestone services. The acceptance command also reconciles the existing M2 Iceberg data before checking Superset's Trino connection, datasets, charts, and dashboard. Charts label suspicious flags as synthetic scenarios. The sample timeline spans only the generated sample window, not an operational trend.
+
 ## Stop / reset
 
 `docker compose down` stops containers and retains data. `docker compose down -v` also deletes local Kafka, PostgreSQL, and MinIO volumes.

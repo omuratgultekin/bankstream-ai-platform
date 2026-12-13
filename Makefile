@@ -1,15 +1,21 @@
-.PHONY: up up-m2 down down-m2 status test-unit topic producer spark acceptance m2-acceptance
+.PHONY: up up-m2 up-m3 down down-m2 down-m3 status test-unit topic producer spark acceptance m2-acceptance m3-acceptance
 up:
 	./scripts/start.sh
 
 up-m2:
 	./scripts/start-m2.sh
 
+up-m3:
+	./scripts/start-m3.sh
+
 down:
 	./scripts/stop.sh
 
 down-m2:
 	./scripts/stop-m2.sh
+
+down-m3:
+	./scripts/stop-m3.sh
 
 status:
 	./scripts/status.sh
@@ -31,3 +37,6 @@ acceptance:
 
 m2-acceptance:
 	./scripts/m2-acceptance.sh
+
+m3-acceptance:
+	./scripts/m3-acceptance.sh

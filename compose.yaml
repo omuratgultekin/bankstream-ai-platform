@@ -140,8 +140,48 @@ services:
       timeout: 5s
       retries: 20
     mem_limit: 3g
+  superset-init:
+    build: {context: ., dockerfile: superset/Dockerfile}
+    platform: linux/arm64
+    profiles: ["m3"]
+    depends_on:
+      trino: {condition: service_healthy}
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-}
+      SUPERSET_ADMIN_USERNAME: ${SUPERSET_ADMIN_USERNAME:-admin}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:-}
+      BANKSTREAM_TRINO_URI: trino://superset@trino:8080/iceberg
+    volumes:
+      - superset-home:/app/superset_home
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["superset db upgrade && superset init && python /app/bankstream/bootstrap_dashboard.py"]
+    restart: "no"
+  superset:
+    build: {context: ., dockerfile: superset/Dockerfile}
+    platform: linux/arm64
+    restart: unless-stopped
+    profiles: ["m3"]
+    depends_on:
+      superset-init: {condition: service_completed_successfully}
+      trino: {condition: service_healthy}
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-}
+      SUPERSET_ADMIN_USERNAME: ${SUPERSET_ADMIN_USERNAME:-admin}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:-}
+      BANKSTREAM_TRINO_URI: trino://superset@trino:8080/iceberg
+      SUPERSET_CONFIG_PATH: /app/pythonpath/superset_config.py
+    ports: ["127.0.0.1:8082:8088"]
+    volumes:
+      - superset-home:/app/superset_home
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8088/health >/dev/null"]
+      interval: 20s
+      timeout: 10s
+      retries: 20
+    mem_limit: 3g
 volumes:
   kafka-data:
   postgres-data:
   minio-data:
   airflow-data:
+  superset-home:
