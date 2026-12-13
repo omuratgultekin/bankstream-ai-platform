@@ -179,9 +179,72 @@ services:
       timeout: 10s
       retries: 20
     mem_limit: 3g
+  mlflow:
+    build: {context: ., dockerfile: ml/Dockerfile}
+    platform: linux/arm64
+    profiles: ["m4"]
+    restart: unless-stopped
+    command:
+      - mlflow
+      - server
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+      - --backend-store-uri
+      - sqlite:////mlflow/mlflow.db
+      - --artifacts-destination
+      - /mlflow/artifacts
+      - --allowed-hosts
+      - mlflow,mlflow:5000,localhost,localhost:5000,127.0.0.1
+    ports: ["127.0.0.1:5000:5000"]
+    volumes: ["mlflow-data:/mlflow"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    mem_limit: 2g
+  m4-bootstrap:
+    build: {context: ., dockerfile: ml/Dockerfile}
+    platform: linux/arm64
+    profiles: ["m4"]
+    depends_on:
+      trino: {condition: service_healthy}
+      mlflow: {condition: service_healthy}
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      TRINO_HOST: trino
+      TRINO_PORT: "8080"
+      TRINO_USER: bankstream-m4-trainer
+      M4_MODEL_MANIFEST: /mlflow/active/manifest.json
+    volumes: ["mlflow-data:/mlflow"]
+    command: ["python", "-m", "bankstream_ml.ensure_model"]
+    restart: "no"
+  model-api:
+    build: {context: ., dockerfile: ml/Dockerfile}
+    platform: linux/arm64
+    profiles: ["m4"]
+    restart: unless-stopped
+    depends_on:
+      m4-bootstrap: {condition: service_completed_successfully}
+      mlflow: {condition: service_healthy}
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      M4_MODEL_MANIFEST: /mlflow/active/manifest.json
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["mlflow-data:/mlflow:ro"]
+    command: ["uvicorn", "bankstream_ml.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    mem_limit: 1g
 volumes:
   kafka-data:
   postgres-data:
   minio-data:
   airflow-data:
   superset-home:
+  mlflow-data:

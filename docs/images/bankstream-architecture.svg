@@ -80,9 +80,9 @@
   <text x="92" y="690" class="label" font-size="15">Google Colab</text>
   <text x="92" y="711" class="small">Optional ML training</text>
   <path d="M360 642v64M790 642v64" stroke="#334760"/>
-  <text x="402" y="682" class="label" font-size="15">M4 · ML baseline</text>
+  <text x="402" y="682" class="label" font-size="15">M4 · ML baseline (LOCAL)</text>
   <text x="402" y="705" class="small">scikit-learn · MLflow · FastAPI</text>
   <text x="832" y="682" class="label" font-size="15">M5 · Platform</text>
   <text x="832" y="705" class="small">Kubernetes · AWS · Azure</text>
-  <text x="1334" y="705" text-anchor="end" class="tag">NOT DEPLOYED YET</text>
+  <text x="1334" y="705" text-anchor="end" class="tag">M5 NOT DEPLOYED YET</text>
 </svg>

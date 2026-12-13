@@ -1,0 +1,249 @@
+"""Train and track a reproducible, chronological synthetic-label baseline."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import tempfile
+import time
+
+import mlflow
+import mlflow.sklearn
+import numpy as np
+import pandas as pd
+from mlflow.models import infer_signature
+from sklearn.compose import ColumnTransformer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import (
+    average_precision_score,
+    f1_score,
+    precision_recall_curve,
+    precision_score,
+    recall_score,
+)
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from trino.dbapi import connect
+
+from bankstream_ml.features import (
+    CATEGORICAL_FEATURES,
+    NUMERIC_FEATURES,
+    RAW_FEATURES,
+    TransactionFeatureBuilder,
+)
+
+EXPERIMENT_NAME = "bankstream-synthetic-transaction-risk"
+MODEL_NAME = "transaction-risk-baseline"
+DEFAULT_TRACKING_URI = "http://mlflow:5000"
+DEFAULT_MANIFEST = "/mlflow/active/manifest.json"
+
+
+def chronological_split(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Split unique event timestamps into ordered 60/20/20 train/validation/test windows."""
+    if len(frame) < 100:
+        raise ValueError(f"Need at least 100 Silver rows for a temporal baseline; got {len(frame)}")
+    ordered = frame.sort_values(["event_time", "transaction_id"], kind="stable").reset_index(drop=True)
+    event_time = pd.to_datetime(ordered["event_time"], utc=True, errors="raise")
+    group_starts = np.flatnonzero(~event_time.duplicated().to_numpy())
+    group_ends = np.r_[group_starts[1:], len(ordered)]
+    groups = list(zip(group_starts.tolist(), group_ends.tolist(), strict=True))
+    train_target = int(len(ordered) * 0.60)
+    val_target = int(len(ordered) * 0.80)
+    train_end = max(end for _, end in groups if end <= train_target)
+    val_end = max(end for _, end in groups if end <= val_target and end > train_end)
+    train, validation, test = ordered.iloc[:train_end], ordered.iloc[train_end:val_end], ordered.iloc[val_end:]
+    if min(len(train), len(validation), len(test)) < 20:
+        raise ValueError("Temporal split produced a partition with fewer than 20 rows")
+    if not (
+        pd.to_datetime(train.event_time, utc=True).max()
+        < pd.to_datetime(validation.event_time, utc=True).min()
+        < pd.to_datetime(validation.event_time, utc=True).max()
+        < pd.to_datetime(test.event_time, utc=True).min()
+    ):
+        raise ValueError("Temporal split boundaries overlap or are out of order")
+    return train, validation, test
+
+
+def build_model() -> Pipeline:
+    preprocessor = ColumnTransformer(
+        [
+            ("numeric", StandardScaler(), list(NUMERIC_FEATURES)),
+            ("categorical", OneHotEncoder(handle_unknown="ignore"), list(CATEGORICAL_FEATURES)),
+        ],
+        remainder="drop",
+    )
+    return Pipeline(
+        [
+            ("features", TransactionFeatureBuilder()),
+            ("preprocessor", preprocessor),
+            ("classifier", LogisticRegression(max_iter=1000, class_weight="balanced", random_state=42)),
+        ]
+    )
+
+
+def choose_threshold(y_true, probabilities) -> tuple[float, float]:
+    precision, recall, thresholds = precision_recall_curve(y_true, probabilities)
+    if len(thresholds) == 0:
+        raise ValueError("Validation partition must contain both label classes")
+    f1 = 2 * precision[:-1] * recall[:-1] / np.maximum(precision[:-1] + recall[:-1], 1e-12)
+    best = int(np.argmax(f1))
+    return float(thresholds[best]), float(f1[best])
+
+
+def binary_metrics(y_true, probabilities, threshold) -> dict[str, float]:
+    y = np.asarray(y_true, dtype=int)
+    predicted = np.asarray(probabilities) >= threshold
+    negatives = int((y == 0).sum())
+    if not (y == 1).any() or negatives == 0:
+        raise ValueError("Evaluation partition must include both synthetic label classes")
+    false_positives = int(((y == 0) & predicted).sum())
+    return {
+        "precision": float(precision_score(y, predicted, zero_division=0)),
+        "recall": float(recall_score(y, predicted, zero_division=0)),
+        "pr_auc_average_precision": float(average_precision_score(y, probabilities)),
+        "false_positive_rate": false_positives / negatives,
+        "f1": float(f1_score(y, predicted, zero_division=0)),
+    }
+
+
+def read_silver() -> pd.DataFrame:
+    connection = connect(
+        host=os.getenv("TRINO_HOST", "trino"),
+        port=int(os.getenv("TRINO_PORT", "8080")),
+        user=os.getenv("TRINO_USER", "bankstream-m4-trainer"),
+        catalog="iceberg",
+        schema="silver",
+    )
+    try:
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT transaction_id, event_time, amount, currency, merchant_category, country, "
+            "is_suspicious FROM iceberg.silver.transactions "
+            "ORDER BY event_time, transaction_id"
+        )
+        columns = [column[0] for column in cursor.description]
+        rows = cursor.fetchall()
+        return pd.DataFrame(rows, columns=columns)
+    finally:
+        connection.close()
+
+
+def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -> dict:
+    frame = read_silver() if frame is None else frame.copy()
+    manifest_path = manifest_path or os.getenv("M4_MODEL_MANIFEST", DEFAULT_MANIFEST)
+    required = {"transaction_id", "event_time", "amount", "currency", "merchant_category", "country", "is_suspicious"}
+    missing = required - set(frame.columns)
+    if missing:
+        raise ValueError(f"Silver source lacks required columns: {sorted(missing)}")
+    if frame.transaction_id.isna().any() or frame.transaction_id.duplicated().any():
+        raise ValueError("Silver transaction IDs must be non-null and unique")
+    frame["event_time"] = pd.to_datetime(frame.event_time, utc=True, errors="raise")
+    frame["is_suspicious"] = frame.is_suspicious.astype(int)
+    if set(frame.is_suspicious.unique()) - {0, 1}:
+        raise ValueError("Silver labels must be binary")
+    if frame.is_suspicious.nunique() != 2:
+        raise ValueError("Silver data must contain both synthetic label classes")
+
+    train_frame, validation_frame, test_frame = chronological_split(frame)
+    X_train = train_frame.loc[:, RAW_FEATURES]
+    X_validation = validation_frame.loc[:, RAW_FEATURES]
+    X_test = test_frame.loc[:, RAW_FEATURES]
+    y_train = train_frame.is_suspicious.to_numpy()
+    y_validation = validation_frame.is_suspicious.to_numpy()
+    y_test = test_frame.is_suspicious.to_numpy()
+    if np.unique(y_validation).size != 2 or np.unique(y_test).size != 2:
+        raise ValueError("Validation and test windows must each contain both label classes")
+
+    model = build_model().fit(X_train, y_train)
+    validation_scores = model.predict_proba(X_validation)[:, 1]
+    threshold, validation_f1 = choose_threshold(y_validation, validation_scores)
+    test_scores = model.predict_proba(X_test)[:, 1]
+    test_metrics = binary_metrics(y_test, test_scores, threshold)
+    latency_samples = []
+    single = X_test.iloc[[0]]
+    for _ in range(100):
+        started = time.perf_counter()
+        model.predict_proba(single)
+        latency_samples.append((time.perf_counter() - started) * 1000)
+    latency = {
+        "mean_ms": float(np.mean(latency_samples)),
+        "p95_ms": float(np.percentile(latency_samples, 95)),
+    }
+
+    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", DEFAULT_TRACKING_URI))
+    mlflow.set_experiment(EXPERIMENT_NAME)
+    signature = infer_signature(X_train.iloc[:5], model.predict_proba(X_train.iloc[:5])[:, 1])
+    with mlflow.start_run(run_name="logistic-regression-temporal-baseline") as run:
+        mlflow.log_params(
+            {
+                "model_family": "LogisticRegression",
+                "regularization_C": 1.0,
+                "class_weight": "balanced",
+                "time_split": "60/20/20 chronological by event_time",
+                "threshold_selection": "maximum validation F1",
+                "feature_fields": ",".join(RAW_FEATURES),
+                "excluded_fields": "transaction_id,customer_id,scenario,is_suspicious",
+                "label_semantics": "generator-defined synthetic scenario flag",
+                "source_table": "iceberg.silver.transactions",
+            }
+        )
+        mlflow.log_metrics(
+            {
+                "train_rows": len(train_frame),
+                "validation_rows": len(validation_frame),
+                "test_rows": len(test_frame),
+                "train_positive_rate": float(y_train.mean()),
+                "validation_positive_rate": float(y_validation.mean()),
+                "test_positive_rate": float(y_test.mean()),
+                "validation_threshold": threshold,
+                "validation_f1_at_threshold": validation_f1,
+                **{f"test_{name}": value for name, value in test_metrics.items()},
+                "single_row_inference_mean_ms": latency["mean_ms"],
+                "single_row_inference_p95_ms": latency["p95_ms"],
+            }
+        )
+        model_info = mlflow.sklearn.log_model(
+            sk_model=model,
+            name=MODEL_NAME,
+            signature=signature,
+            skops_trusted_types=["bankstream_ml.features.TransactionFeatureBuilder"],
+        )
+        run_id = run.info.run_id
+        manifest = {
+            "model_uri": model_info.model_uri,
+            "run_id": run_id,
+            "experiment_name": EXPERIMENT_NAME,
+            "model_family": "LogisticRegression",
+            "threshold": threshold,
+            "features": list(RAW_FEATURES),
+            "excluded_fields": ["transaction_id", "customer_id", "scenario", "is_suspicious"],
+            "label_semantics": "synthetic generator scenario; not verified fraud",
+            "split": {
+                "train_rows": len(train_frame),
+                "validation_rows": len(validation_frame),
+                "test_rows": len(test_frame),
+                "train_start": train_frame.event_time.min().isoformat(),
+                "train_end": train_frame.event_time.max().isoformat(),
+                "validation_start": validation_frame.event_time.min().isoformat(),
+                "validation_end": validation_frame.event_time.max().isoformat(),
+                "test_start": test_frame.event_time.min().isoformat(),
+                "test_end": test_frame.event_time.max().isoformat(),
+            },
+            "validation_f1": validation_f1,
+            "test_metrics": test_metrics,
+            "latency": latency,
+        }
+    path = Path(manifest_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as temporary:
+        json.dump(manifest, temporary, indent=2)
+        temporary.write("\n")
+        temporary_path = temporary.name
+    os.replace(temporary_path, path)
+    print("M4_TRAIN_RESULT " + json.dumps(manifest, sort_keys=True), flush=True)
+    return manifest
+
+
+if __name__ == "__main__":
+    train()

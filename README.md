@@ -13,7 +13,8 @@
 | **M1 · Streaming foundation** | Python event generator → Kafka → Spark Structured Streaming → validated Parquet in MinIO Bronze; malformed records are quarantined. |
 | **M2 · Lakehouse and orchestration** | Airflow runs Spark batch transformations and quality gates; Silver and Gold are Iceberg tables in MinIO, catalogued in PostgreSQL and queried with Trino. |
 | **M3 · Analytics** | Superset connects to Trino and provisions two datasets and an eight-chart transaction monitoring dashboard. |
-| **Next · M4** | Planned scikit-learn baseline, MLflow tracking, temporal evaluation, and FastAPI scoring. |
+| **M4 · Local ML baseline** | Silver → chronological 60/20/20 evaluation → leakage-checked scikit-learn pipeline → MLflow tracking/artifacts → FastAPI scoring. |
+| **Next · M5** | Local Kubernetes/Helm, then cloud deployment planning for AWS and Azure. |
 
 ![BankStream Transaction Monitoring dashboard preview](docs/images/bankstream-dashboard-preview.svg)
 
@@ -23,7 +24,9 @@ The dashboard covers event volume over time, country distribution, synthetic sce
 
 The acceptance dataset contained **1,000** Silver transactions with **1,000 unique IDs** and **0** negative amounts. Gold summarized **1,000** transactions across **20** date/currency/country/category groups. It contained **75 synthetic scenario flags**. Superset’s Trino connection passed and all **8 chart queries** executed successfully. The two existing Python unit tests passed.
 
-Detailed run logs: [M1](docs/m1-acceptance-results.md) · [M2](docs/m2-acceptance-results.md) · [M3](docs/m3-acceptance-results.md).
+Detailed run logs: [M1](docs/m1-acceptance-results.md) · [M2](docs/m2-acceptance-results.md) · [M3](docs/m3-acceptance-results.md) · [M4](docs/m4-acceptance-results.md).
+
+M4 uses the 1,000-row Silver sample. The saved model's test metrics were precision **1.00**, recall **1.00**, average precision **1.00**, and false-positive rate **0.00** on a 200-row chronological holdout. These unusually clean scores reflect the generator's amount-based label rules and are **not evidence of real-world fraud detection**. The model/API timing and full acceptance output are in the M4 results log.
 
 ## Run locally
 
@@ -40,6 +43,8 @@ On the first run, Compose builds and pulls the service images. The M3 startup sc
 
 Open **Superset** at http://localhost:8082 and sign in with `SUPERSET_ADMIN_USERNAME` and `SUPERSET_ADMIN_PASSWORD` from `.env`. The dashboard is **BankStream Transaction Monitoring**.
 
+Start M4 locally with `./scripts/start-m4.sh`; it also starts the M1–M3 dependencies. The MLflow UI is at http://localhost:5000 and the FastAPI docs/scoring endpoint are at http://localhost:8000/docs. Run `./scripts/train-m4.sh` to train a new run from Silver. Stop only M4 with `./scripts/stop-m4.sh`; the model and run history stay in the `mlflow-data` volume.
+
 Other local endpoints: Airflow http://localhost:8080 · Trino http://localhost:8081 · MinIO console http://localhost:9001. Check health with `./scripts/status.sh`.
 
 After restarting the Mac, open OrbStack and rerun `./scripts/start-m3.sh`; named Docker volumes retain Kafka, PostgreSQL, MinIO, Airflow, and Superset state. Stop only the dashboard with `./scripts/stop-m3.sh`. `docker compose down` stops the full stack and keeps data; `docker compose down -v` also removes its named volumes.
@@ -48,6 +53,7 @@ After restarting the Mac, open OrbStack and rerun `./scripts/start-m3.sh`; named
 
 ```bash
 ./scripts/m3-acceptance.sh
+./scripts/m4-acceptance.sh
 PYTHONPATH=src .venv/bin/python -m pytest -q
 ```
 
@@ -66,7 +72,7 @@ M1’s streaming-only and M2’s lakehouse-only workflows are also available thr
 
 **Implemented locally:** Python · Apache Kafka · Apache Spark / PySpark · MinIO · Apache Iceberg · PostgreSQL · Apache Airflow · Trino · Apache Superset · Docker Compose.
 
-Google Colab is optional for later ML training; a GPU is not required for the planned scikit-learn baseline. AWS and Azure are reserved for later deployment phases. See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for design decisions, milestone gates, and handoff notes.
+Google Colab remains optional for later or heavier ML training; the current scikit-learn baseline runs locally and needs no GPU. Kubernetes is the next milestone; AWS and Azure are reserved for later deployment phases. See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for design decisions, milestone gates, and handoff notes.
 
 ## Image provenance note
 

@@ -1,4 +1,4 @@
-.PHONY: up up-m2 up-m3 down down-m2 down-m3 status test-unit topic producer spark acceptance m2-acceptance m3-acceptance
+.PHONY: up up-m2 up-m3 up-m4 down down-m2 down-m3 down-m4 train-m4 status test-unit topic producer spark acceptance m2-acceptance m3-acceptance m4-acceptance
 up:
 	./scripts/start.sh
 
@@ -8,6 +8,9 @@ up-m2:
 up-m3:
 	./scripts/start-m3.sh
 
+up-m4:
+	./scripts/start-m4.sh
+
 down:
 	./scripts/stop.sh
 
@@ -16,6 +19,12 @@ down-m2:
 
 down-m3:
 	./scripts/stop-m3.sh
+
+down-m4:
+	./scripts/stop-m4.sh
+
+train-m4:
+	./scripts/train-m4.sh
 
 status:
 	./scripts/status.sh
@@ -40,3 +49,6 @@ m2-acceptance:
 
 m3-acceptance:
 	./scripts/m3-acceptance.sh
+
+m4-acceptance:
+	./scripts/m4-acceptance.sh
