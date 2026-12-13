@@ -43,7 +43,7 @@ On the first run, Compose builds and pulls the service images. The M3 startup sc
 
 Open **Superset** at http://localhost:8082 and sign in with `SUPERSET_ADMIN_USERNAME` and `SUPERSET_ADMIN_PASSWORD` from `.env`. The dashboard is **BankStream Transaction Monitoring**.
 
-Start M4 locally with `./scripts/start-m4.sh`; it also starts the M1–M3 dependencies. The MLflow UI is at http://localhost:5000 and the FastAPI docs/scoring endpoint are at http://localhost:8000/docs. Run `./scripts/train-m4.sh` to train a new run from Silver. Stop only M4 with `./scripts/stop-m4.sh`; the model and run history stay in the `mlflow-data` volume.
+Start M4 locally with `./scripts/start-m4.sh`; it also starts the M1–M3 dependencies. The MLflow UI is at http://127.0.0.1:5000 and the FastAPI docs/scoring endpoint are at http://localhost:8000/docs. Run `./scripts/train-m4.sh` to train a new run from Silver. Stop only M4 with `./scripts/stop-m4.sh`; the model and run history stay in the `mlflow-data` volume.
 
 Other local endpoints: Airflow http://localhost:8080 · Trino http://localhost:8081 · MinIO console http://localhost:9001. Check health with `./scripts/status.sh`.
 

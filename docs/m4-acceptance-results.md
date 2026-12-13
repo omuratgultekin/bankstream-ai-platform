@@ -29,4 +29,4 @@ Ran `./scripts/m4-acceptance.sh` successfully:
 
 The perfect holdout metrics are expected from this demo's synthetic generator: its suspicious scenario labels are strongly tied to generated amount ranges. They do not show detection of real fraud, generalization to banking data, or a bank-grade decision threshold. Real-world usefulness cannot be evaluated without representative, independently labeled data, drift monitoring, calibration, and an operational validation process. The scores are demo outputs only.
 
-The local MLflow store and model artifacts persist in the Compose volume `mlflow-data`. The tracking UI is http://localhost:5000 and the scoring API docs are http://localhost:8000/docs. Google Colab remains optional; M5 Kubernetes and later AWS/Azure deployment are not part of this acceptance run.
+The local MLflow store and model artifacts persist in the Compose volume `mlflow-data`. The tracking UI is http://127.0.0.1:5000 and the scoring API docs are http://localhost:8000/docs. Google Colab remains optional; M5 Kubernetes and later AWS/Azure deployment are not part of this acceptance run.
