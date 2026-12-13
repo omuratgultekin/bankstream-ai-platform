@@ -4,56 +4,85 @@
   <defs>
     <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#101a2c"/><stop offset="1" stop-color="#182943"/></linearGradient>
     <linearGradient id="accent" x2="1" y2="1"><stop stop-color="#63e0c0"/><stop offset="1" stop-color="#5fa8ff"/></linearGradient>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#07101f" flood-opacity=".38"/></filter>
-    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#76cbbd"/></marker>
-    <style>.title{font:700 34px Inter,Arial,sans-serif;fill:#f3f7ff}.sub{font:400 16px Inter,Arial,sans-serif;fill:#aab9cf}.label{font:700 18px Inter,Arial,sans-serif;fill:#f4f7fb}.small{font:400 13px Inter,Arial,sans-serif;fill:#b3c0d2}.tag{font:700 11px Inter,Arial,sans-serif;letter-spacing:1.3px;fill:#8da3bd}.phase{font:700 13px Inter,Arial,sans-serif;letter-spacing:1.4px;fill:#72dfc3}.node{fill:#202f47;stroke:#394e69;stroke-width:1.2}.arrow{fill:none;stroke:#76cbbd;stroke-width:3;marker-end:url(#arrow)}.dashed{fill:#1e2a3d;stroke:#70839d;stroke-width:1.5;stroke-dasharray:7 7}</style>
+    <filter id="shadow" x="-10%" y="-15%" width="120%" height="135%"><feDropShadow dx="0" dy="7" stdDeviation="8" flood-color="#07101f" flood-opacity=".3"/></filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#76cbbd"/></marker>
+    <style>
+      .title{font:700 34px Inter,Arial,sans-serif;fill:#f3f7ff}.sub{font:400 16px Inter,Arial,sans-serif;fill:#aab9cf}
+      .label{font:700 17px Inter,Arial,sans-serif;fill:#f4f7fb}.small{font:400 12.5px Inter,Arial,sans-serif;fill:#b3c0d2}
+      .tag{font:700 10px Inter,Arial,sans-serif;letter-spacing:1.15px;fill:#8da3bd}.phase{font:700 13px Inter,Arial,sans-serif;letter-spacing:1.4px;fill:#72dfc3}
+      .node{fill:#202f47;stroke:#394e69;stroke-width:1.2}.arrow{fill:none;stroke:#76cbbd;stroke-width:3;marker-end:url(#arrow)}
+      .dashed{fill:#1e2a3d;stroke:#70839d;stroke-width:1.5;stroke-dasharray:7 7}
+    </style>
   </defs>
   <rect width="1440" height="790" rx="28" fill="url(#bg)"/>
-  <text x="64" y="72" class="title">BankStream AI</text>
-  <text x="64" y="105" class="sub">Local streaming + lakehouse + analytics · Docker Compose on ARM64</text>
-  <text x="64" y="164" class="phase">M1 · STREAMING</text>
-  <text x="64" y="397" class="phase">M2 · LAKEHOUSE &amp; ORCHESTRATION</text>
-  <text x="1120" y="164" class="phase">M3 · ANALYTICS</text>
+  <text x="64" y="70" class="title">BankStream AI</text>
+  <text x="64" y="102" class="sub">Local streaming + lakehouse + analytics · Docker Compose on ARM64</text>
+  <text x="64" y="160" class="phase">M1 · STREAMING</text>
+  <text x="1128" y="160" class="phase">M3 · ANALYTICS</text>
 
+  <!-- M1 pipeline and M3 dashboard: icons, labels, and descriptions use separate rows. -->
   <g filter="url(#shadow)">
-    <rect x="64" y="192" width="206" height="112" rx="16" class="node"/>
-    <rect x="316" y="192" width="206" height="112" rx="16" class="node"/>
-    <rect x="568" y="192" width="206" height="112" rx="16" class="node"/>
-    <rect x="820" y="192" width="230" height="112" rx="16" class="node"/>
-    <rect x="820" y="430" width="230" height="112" rx="16" class="node"/>
-    <rect x="1120" y="430" width="230" height="112" rx="16" class="node"/>
-    <rect x="1120" y="192" width="230" height="112" rx="16" class="node"/>
+    <rect x="64" y="184" width="236" height="160" rx="16" class="node"/>
+    <rect x="330" y="184" width="236" height="160" rx="16" class="node"/>
+    <rect x="596" y="184" width="236" height="160" rx="16" class="node"/>
+    <rect x="862" y="184" width="236" height="160" rx="16" class="node"/>
+    <rect x="1128" y="184" width="236" height="160" rx="16" class="node"/>
   </g>
-  <path d="M270 248h38" class="arrow"/><path d="M522 248h38" class="arrow"/><path d="M774 248h38" class="arrow"/>
-  <path d="M935 304v118" class="arrow"/><path d="M1050 486h62" class="arrow"/><path d="M1235 422V314" class="arrow"/>
+  <path d="M300 264h26M566 264h26M832 264h26M1098 264h26" class="arrow"/>
 
   <g fill="none" stroke="url(#accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M92 230h32v26H92zM98 224v-8m20 8v-8M98 266v8m20-8v8M86 236h-8m8 14h-8M130 236h8m-8 14h8"/>
-    <path d="M345 222h34v30h-34zM341 259h42M352 214v8m20-8v8M352 252v7m20-7v7"/>
-    <path d="M603 271c9-10 18-10 27 0s18 10 27 0 18-10 27 0M603 256c9-10 18-10 27 0s18 10 27 0 18-10 27 0M603 241c9-10 18-10 27 0s18 10 27 0 18-10 27 0"/>
-    <path d="M851 220h38l13 13v47h-51zM889 220v14h13M861 248h30m-30 10h30m-30 10h22"/>
-    <path d="M853 463h164v47H853zM861 453h148v10H861zM861 515h148v10H861zM873 477h36m12 0h29m12 0h37"/>
-    <path d="M1152 465h42l18 18v38h-60zM1194 465v18h18M1163 497h38m-38 11h30"/>
-    <path d="M1155 224h43v43h-43zM1164 255v-12m11 12v-20m11 20v-28"/>
+    <path d="M160 207h32v26h-32zM166 201v-7m20 7v-7M166 239v7m20-7v7M154 213h-7m7 14h-7M198 213h7m-7 14h7"/>
+    <path d="M422 204h34v29h-34zM418 240h42M430 197v7m19-7v7M430 233v7m19-7v7"/>
+    <path d="M681 234c9-10 18-10 27 0s18 10 27 0 18-10 27 0M681 220c9-10 18-10 27 0s18 10 27 0 18-10 27 0M681 206c9-10 18-10 27 0s18 10 27 0 18-10 27 0"/>
+    <path d="M941 197h38l13 13v39h-51zM979 197v14h13M951 223h30m-30 9h30m-30 9h22"/>
+    <path d="M1223 199h42v42h-42zM1232 231v-12m11 12v-21m11 21v-28"/>
   </g>
-  <text x="145" y="233" class="label">Event generator</text><text x="145" y="260" class="small">Deterministic synthetic events</text><text x="145" y="281" class="tag">PYTHON</text>
-  <text x="398" y="233" class="label">Event stream</text><text x="398" y="260" class="small">transactions topic</text><text x="398" y="281" class="tag">APACHE KAFKA</text>
-  <text x="650" y="233" class="label">Stream processing</text><text x="650" y="260" class="small">Validation + checkpoints</text><text x="650" y="281" class="tag">APACHE SPARK</text>
-  <text x="916" y="233" class="label">Bronze data lake</text><text x="916" y="260" class="small">Validated Parquet + quarantine</text><text x="916" y="281" class="tag">MINIO · S3 API</text>
-  <text x="916" y="471" class="label">Curated lakehouse</text><text x="916" y="498" class="small">Silver transactions + Gold aggregates</text><text x="916" y="519" class="tag">ICEBERG TABLES · MINIO</text>
-  <text x="1212" y="471" class="label">SQL analytics</text><text x="1212" y="498" class="small">Queries Iceberg tables</text><text x="1212" y="519" class="tag">TRINO</text>
-  <text x="1212" y="233" class="label">Monitoring dashboard</text><text x="1212" y="260" class="small">8 charts · volume + segments</text><text x="1212" y="281" class="tag">SUPERSET</text>
+  <text x="182" y="276" text-anchor="middle" class="label">Event generator</text>
+  <text x="182" y="300" text-anchor="middle" class="small">Deterministic synthetic events</text>
+  <text x="182" y="323" text-anchor="middle" class="tag">PYTHON</text>
+  <text x="448" y="276" text-anchor="middle" class="label">Event stream</text>
+  <text x="448" y="300" text-anchor="middle" class="small">transactions topic</text>
+  <text x="448" y="323" text-anchor="middle" class="tag">APACHE KAFKA</text>
+  <text x="714" y="276" text-anchor="middle" class="label">Stream processing</text>
+  <text x="714" y="300" text-anchor="middle" class="small">Validation + checkpoints</text>
+  <text x="714" y="323" text-anchor="middle" class="tag">APACHE SPARK</text>
+  <text x="980" y="276" text-anchor="middle" class="label">Bronze data lake</text>
+  <text x="980" y="300" text-anchor="middle" class="small">Parquet + quarantine</text>
+  <text x="980" y="323" text-anchor="middle" class="tag">MINIO · S3 API</text>
+  <text x="1246" y="276" text-anchor="middle" class="label">Dashboard</text>
+  <text x="1246" y="300" text-anchor="middle" class="small">8 charts · volume + segments</text>
+  <text x="1246" y="323" text-anchor="middle" class="tag">APACHE SUPERSET</text>
 
-  <rect x="64" y="430" width="690" height="112" rx="16" class="dashed"/>
-  <text x="90" y="469" class="label">Airflow batch orchestration</text><text x="90" y="496" class="small">Schedules Spark transformations · quality gates · refreshes Iceberg tables</text><text x="90" y="519" class="tag">POSTGRESQL ICEBERG CATALOG</text>
-  <path d="M754 486h48" class="arrow"/>
+  <text x="64" y="400" class="phase">M2 · LAKEHOUSE &amp; ORCHESTRATION</text>
+  <g filter="url(#shadow)">
+    <rect x="64" y="428" width="540" height="126" rx="16" class="dashed"/>
+    <rect x="650" y="428" width="325" height="126" rx="16" class="node"/>
+    <rect x="1040" y="428" width="324" height="126" rx="16" class="node"/>
+  </g>
+  <path d="M604 491h38M975 491h57M1198 428V365H1246V344M980 344V416" class="arrow"/>
+  <g fill="none" stroke="url(#accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M676 460h44l14 14v43h-58zM720 460v15h14M687 489h35m-35 10h35"/>
+    <path d="M1067 460h44l14 14v43h-58zM1111 460v15h14M1078 489h35m-35 10h28"/>
+  </g>
+  <text x="92" y="466" class="label">Airflow batch orchestration</text>
+  <text x="92" y="493" class="small">Schedules Spark transformations · quality gates</text>
+  <text x="92" y="515" class="small">Refreshes Silver and Gold Iceberg tables</text>
+  <text x="92" y="539" class="tag">POSTGRESQL HOLDS ICEBERG CATALOG METADATA</text>
+  <text x="748" y="476" class="label">Curated lakehouse</text>
+  <text x="748" y="503" class="small">Silver transactions + Gold aggregates</text>
+  <text x="748" y="531" class="tag">ICEBERG TABLES · MINIO</text>
+  <text x="1137" y="476" class="label">SQL analytics</text>
+  <text x="1137" y="503" class="small">Queries Iceberg tables</text>
+  <text x="1137" y="531" class="tag">TRINO</text>
 
-  <rect x="64" y="622" width="1286" height="102" rx="18" fill="#121e30" stroke="#30425c"/>
-  <text x="92" y="660" class="phase">LATER PHASES</text>
-  <text x="92" y="690" class="small">Google Colab</text><text x="270" y="690" class="small">Optional ML training</text>
-  <path d="M442 648v48" stroke="#334760"/>
-  <text x="478" y="690" class="small">M4 · scikit-learn + MLflow + FastAPI</text>
-  <path d="M874 648v48" stroke="#334760"/>
-  <text x="912" y="690" class="small">M5 · Kubernetes, AWS, Azure</text>
-  <text x="1288" y="690" text-anchor="end" class="tag">NOT DEPLOYED YET</text>
+  <rect x="64" y="622" width="1300" height="106" rx="18" fill="#121e30" stroke="#30425c"/>
+  <text x="92" y="658" class="phase">LATER PHASES</text>
+  <text x="92" y="690" class="label" font-size="15">Google Colab</text>
+  <text x="92" y="711" class="small">Optional ML training</text>
+  <path d="M360 642v64M790 642v64" stroke="#334760"/>
+  <text x="402" y="682" class="label" font-size="15">M4 · ML baseline</text>
+  <text x="402" y="705" class="small">scikit-learn · MLflow · FastAPI</text>
+  <text x="832" y="682" class="label" font-size="15">M5 · Platform</text>
+  <text x="832" y="705" class="small">Kubernetes · AWS · Azure</text>
+  <text x="1334" y="705" text-anchor="end" class="tag">NOT DEPLOYED YET</text>
 </svg>
