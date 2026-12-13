@@ -1,0 +1,36 @@
+import os
+from pyspark.sql import SparkSession, functions as F, types as T
+
+schema = T.StructType([
+    T.StructField("schema_version", T.IntegerType()), T.StructField("transaction_id", T.StringType()),
+    T.StructField("event_time", T.TimestampType()), T.StructField("customer_id", T.StringType()),
+    T.StructField("amount", T.DoubleType()), T.StructField("currency", T.StringType()),
+    T.StructField("merchant_category", T.StringType()), T.StructField("country", T.StringType()),
+    T.StructField("scenario", T.StringType()), T.StructField("is_suspicious", T.BooleanType()),
+])
+spark = SparkSession.builder.appName("bankstream-kafka-to-minio").getOrCreate()
+spark.sparkContext.setLogLevel("WARN")
+endpoint = os.getenv("S3_ENDPOINT", "http://minio:9000")
+user = os.getenv("MINIO_ROOT_USER", "bankstream")
+password = os.getenv("MINIO_ROOT_PASSWORD", "local_minio_password")
+hadoop = spark.sparkContext._jsc.hadoopConfiguration()
+hadoop.set("fs.s3a.endpoint", endpoint); hadoop.set("fs.s3a.access.key", user); hadoop.set("fs.s3a.secret.key", password)
+hadoop.set("fs.s3a.path.style.access", "true"); hadoop.set("fs.s3a.connection.ssl.enabled", "false")
+hadoop.set("fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
+hadoop.set("fs.s3a.aws.credentials.provider", "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider")
+raw = (spark.readStream.format("kafka").option("kafka.bootstrap.servers", os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092"))
+       .option("subscribe", os.getenv("KAFKA_TOPIC", "transactions")).option("startingOffsets", "earliest").load())
+parsed = raw.select(F.from_json(F.col("value").cast("string"), schema).alias("e"), F.col("value").cast("string").alias("raw"))
+valid = parsed.where(F.col("e.transaction_id").isNotNull() & F.col("e.event_time").isNotNull() & (F.col("e.amount") >= 0)).select("e.*").dropDuplicates(["transaction_id"])
+invalid = parsed.where(F.col("e.transaction_id").isNull() | F.col("e.event_time").isNull() | (F.col("e.amount") < 0)).select("raw")
+
+def write_valid(batch, batch_id):
+    if batch.isEmpty(): return
+    (batch.withColumn("_ingest_batch_id", F.lit(batch_id)).write.mode("overwrite").partitionBy("event_date").parquet(f"s3a://bankstream/bronze/transactions-v2/batch_id={batch_id}"))
+
+def add_event_date(df): return df.withColumn("event_date", F.to_date("event_time"))
+valid_query = add_event_date(valid).writeStream.foreachBatch(write_valid).option("checkpointLocation", "s3a://bankstream/checkpoints/transactions-v2").start()
+def write_invalid(batch, batch_id):
+    if not batch.isEmpty(): batch.write.mode("append").json("s3a://bankstream/quarantine/malformed-v2")
+invalid_query = invalid.writeStream.foreachBatch(write_invalid).option("checkpointLocation", "s3a://bankstream/checkpoints/quarantine-v2").start()
+spark.streams.awaitAnyTermination()

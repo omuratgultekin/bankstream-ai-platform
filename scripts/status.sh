@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+export DOCKER_CONTEXT="${DOCKER_CONTEXT:-orbstack}"
+if ! docker info >/dev/null 2>&1; then
+  echo "Docker is not reachable through context '$DOCKER_CONTEXT'. Open OrbStack and wait for its engine."
+  exit 1
+fi
+docker compose --profile jobs ps -a
+echo "MinIO console: http://localhost:9001"
+echo "Kafka host listener: localhost:29092"
+echo "PostgreSQL: localhost:5432"
