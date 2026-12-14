@@ -41,6 +41,7 @@ Command: `./scripts/m5-acceptance.sh`
 - Kubernetes Spark streaming deployment: 1/1 Ready, using the locally built non-root ARM64 Spark image with Kafka/S3A connector dependencies cached in the image.
 - `./scripts/m5-kafka-acceptance.sh`: passed through Kubernetes Kafka → Kubernetes Spark → Kubernetes MinIO; 1,000/1,000 unique valid events and exactly 3 malformed events quarantined. The test uses an isolated topic, checkpoint, and object prefix.
 - Fresh-pod checkpoint resume (2026-12-14): passed. The acceptance workflow completed once, then started a new Spark pod against the same Kafka topic and MinIO checkpoint; the final result remained `rows=1000 unique=1000 quarantined_records=3`. This verifies checkpoint reuse across pod recreation after a completed run; it does not simulate killing Spark during an active batch.
+- Mid-batch pod-loss recovery (2026-12-14): `./scripts/m5-spark-crash-acceptance.sh` passed. An isolated Spark job paused inside its first non-empty batch, the test forcibly deleted that Kubernetes Job/pod, then a fresh recovery pod reused the same Kafka topic and MinIO checkpoint. Final MinIO readback was `rows=1000 unique=1000 quarantined_records=3`, with no lost or duplicated records. The continuously running Spark Deployment was not interrupted.
 
 The Compose services use OrbStack's local Kubernetes node/service networks. This is a local integration for the OrbStack profile, not a portable cloud network configuration; AWS/Azure need environment-specific service endpoints and storage configuration.
 

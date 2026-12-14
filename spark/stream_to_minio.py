@@ -1,4 +1,5 @@
 import os
+import time
 from pyspark.sql import SparkSession, functions as F, types as T
 
 schema = T.StructType([
@@ -29,6 +30,10 @@ checkpoint_root = os.getenv("BANKSTREAM_STREAM_CHECKPOINT", "s3a://bankstream/ch
 
 def write_valid(batch, batch_id):
     if batch.isEmpty(): return
+    test_delay_seconds = float(os.getenv("BANKSTREAM_TEST_BATCH_DELAY_SECONDS", "0"))
+    if test_delay_seconds > 0 and batch_id == 0:
+        print(f"BANKSTREAM_TEST_BATCH_PAUSE batch_id={batch_id} seconds={test_delay_seconds}", flush=True)
+        time.sleep(test_delay_seconds)
     (batch.withColumn("_ingest_batch_id", F.lit(batch_id)).write.mode("overwrite").partitionBy("event_date").parquet(f"{bronze_path.rstrip('/')}/batch_id={batch_id}"))
 
 def add_event_date(df): return df.withColumn("event_date", F.to_date("event_time"))

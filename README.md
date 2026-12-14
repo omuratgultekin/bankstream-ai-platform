@@ -129,12 +129,13 @@ Publish test events to Kubernetes Kafka with `./scripts/produce-m5.sh --count 10
 
 ```bash
 ./scripts/m5-kafka-acceptance.sh
+./scripts/m5-spark-crash-acceptance.sh
 ./scripts/m2-acceptance.sh
 ./scripts/m3-acceptance.sh
 ./scripts/m5-acceptance.sh
 ```
 
-To return streaming and analytics clients to Compose Kafka/storage, run `./scripts/use-compose-storage.sh`. It scales the Kubernetes Spark consumer to zero, then recreates the Compose clients using Compose endpoints. To restart the M5 mode after a Mac reboot, open OrbStack and rerun `./scripts/start-m5-integrated.sh`. Kafka and Spark are single-node local workloads without high availability. Kubernetes persistent volumes are retained on Helm uninstall. OrbStack service addresses are local-only; AWS/Azure need environment-specific configuration. Google Colab remains optional.
+`./scripts/m5-spark-crash-acceptance.sh` injects a test-only pause inside a non-empty Spark batch, forcibly deletes its isolated Kubernetes Job, then starts a recovery pod with the same MinIO checkpoint and verifies counts. It does not interrupt the production streaming Deployment. To return streaming and analytics clients to Compose Kafka/storage, run `./scripts/use-compose-storage.sh`. It scales the Kubernetes Spark consumer to zero, then recreates the Compose clients using Compose endpoints. To restart the M5 mode after a Mac reboot, open OrbStack and rerun `./scripts/start-m5-integrated.sh`. Kafka and Spark are single-node local workloads without high availability. Kubernetes persistent volumes are retained on Helm uninstall. OrbStack service addresses are local-only; AWS/Azure need environment-specific configuration. Google Colab remains optional.
 
 ## Technology and roadmap
 
