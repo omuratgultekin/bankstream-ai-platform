@@ -1,4 +1,4 @@
-.PHONY: up up-m2 up-m3 up-m4 down down-m2 down-m3 down-m4 train-m4 status test-unit topic producer spark acceptance m2-acceptance m3-acceptance m4-acceptance deploy-m5 m5-acceptance
+.PHONY: up up-m2 up-m3 up-m4 down down-m2 down-m3 down-m4 train-m4 status test-unit topic producer spark m5-spark acceptance m2-acceptance m3-acceptance m4-acceptance deploy-m5 deploy-m5-storage start-m5 use-compose-storage m5-acceptance
 up:
 	./scripts/start.sh
 
@@ -38,6 +38,9 @@ producer:
 spark:
 	docker compose --profile jobs up --build spark
 
+m5-spark:
+	./scripts/run-m5-spark.sh
+
 test-unit:
 	PYTHONPATH=src .venv/bin/python -m pytest -q
 
@@ -55,6 +58,15 @@ m4-acceptance:
 
 deploy-m5:
 	./scripts/deploy-m5.sh
+
+deploy-m5-storage:
+	./scripts/deploy-m5-storage.sh
+
+start-m5:
+	./scripts/start-m5-integrated.sh
+
+use-compose-storage:
+	./scripts/use-compose-storage.sh
 
 m5-acceptance:
 	./scripts/m5-acceptance.sh

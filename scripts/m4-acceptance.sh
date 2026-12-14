@@ -3,7 +3,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 command -v docker >/dev/null || { echo "Docker is required" >&2; exit 1; }
-./scripts/start-m4.sh
+if command -v kubectl >/dev/null && [[ "$(kubectl config current-context 2>/dev/null || true)" == "orbstack" ]] \
+  && kubectl get service bankstream-postgres --namespace bankstream >/dev/null 2>&1; then
+  ./scripts/start-m5-integrated.sh
+else
+  ./scripts/start-m4.sh
+fi
 
 for service in bankstream-ai-mlflow-1 bankstream-ai-model-api-1; do
   for attempt in $(seq 1 60); do

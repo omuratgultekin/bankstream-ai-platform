@@ -12,6 +12,7 @@ command -v helm >/dev/null || { echo "Helm is required (brew install helm)" >&2;
 
 echo "Building the local ARM64 model image..."
 docker build --platform linux/arm64 -t bankstream-ai-model-api:local -f ml/Dockerfile .
+./scripts/deploy-m5-storage.sh
 
 echo "Preparing the Helm release and its persistent model store..."
 kubectl create namespace bankstream --dry-run=client -o yaml | kubectl apply -f -

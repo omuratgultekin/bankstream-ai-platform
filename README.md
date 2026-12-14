@@ -20,7 +20,7 @@ The diagram is a static, colourful SVG so GitHub displays it directly without wa
 | **M2 · Lakehouse and orchestration** | Airflow runs Spark batch transformations and quality gates; Silver and Gold are Iceberg tables in MinIO, catalogued in PostgreSQL and queried with Trino. |
 | **M3 · Analytics** | Superset connects to Trino and provisions two datasets and an eight-chart transaction monitoring dashboard. |
 | **M4 · Local ML baseline** | Silver → chronological 60/20/20 evaluation → leakage-checked scikit-learn pipeline → MLflow tracking/artifacts → FastAPI scoring. |
-| **M5 · Local Kubernetes foundation** | Helm deploys MLflow and FastAPI scoring on OrbStack Kubernetes; the existing M4 model/run data is copied into a Kubernetes persistent volume. Kafka/Spark/lakehouse remain on Compose for this first migration slice. |
+| **M5 · Local Kubernetes foundation** | Helm deploys MLflow, FastAPI scoring, PostgreSQL, and MinIO on OrbStack Kubernetes with persistent volumes. Compose Airflow, Trino, Superset, and Spark can use the Kubernetes catalog/object store; Kafka and compute remain on Compose. |
 
 ## Services and connections
 
@@ -111,7 +111,13 @@ Enable Kubernetes in OrbStack Settings, install Helm (`brew install helm`), and 
 ./scripts/m5-acceptance.sh
 ```
 
-The acceptance script temporarily forwards the scoring API to `http://127.0.0.1:18000` and checks readiness, model metadata, live scoring, and invalid-input rejection. Inspect the release with `kubectl -n bankstream get pods,pvc,services`; remove its workloads with `helm -n bankstream uninstall bankstream`. The PVC is retained when the Helm release is removed. M1–M3 services and Trino-backed dashboard analytics remain on Compose; this first slice tests model serving in Kubernetes, not a full data-platform migration. Google Colab is optional, while AWS and Azure remain later phases.
+This deploys the local scoring/model services and migrates the Iceberg catalog plus MinIO objects into Kubernetes persistent volumes. To reconnect Compose analytics and orchestration to those Kubernetes storage services, run:
+
+```bash
+./scripts/start-m5-integrated.sh
+```
+
+This starts the M4 Compose services, then configures Airflow, Trino, Superset, and the M4 model API to use Kubernetes PostgreSQL/MinIO. Kafka and Spark compute continue to run on Compose. `./scripts/run-m5-spark.sh` runs the streaming Spark job with Kubernetes MinIO as its target. Run the M2/M3 acceptance scripts to verify batch processing and dashboard queries across this boundary. To return Compose services to the original Compose storage, run `./scripts/use-compose-storage.sh`. Kubernetes persistent volumes are retained on Helm uninstall. These service addresses use OrbStack's local cluster network; AWS/Azure require later environment-specific configuration. Google Colab remains optional.
 
 ## Technology and roadmap
 

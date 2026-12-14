@@ -9,7 +9,12 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
-./scripts/start-m2.sh
+if command -v kubectl >/dev/null && [[ "$(kubectl config current-context 2>/dev/null || true)" == "orbstack" ]] \
+  && kubectl get service bankstream-postgres --namespace bankstream >/dev/null 2>&1; then
+  ./scripts/start-m5-integrated.sh
+else
+  ./scripts/start-m2.sh
+fi
 echo "Waiting for Airflow and Trino health checks..."
 for _ in $(seq 1 90); do
   airflow_health="$(docker compose --profile m2 ps --format '{{.Service}} {{.Health}}' airflow 2>/dev/null || true)"

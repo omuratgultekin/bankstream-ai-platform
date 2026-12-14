@@ -12,6 +12,18 @@ modelApi:
   service: {type: ClusterIP, port: 8000}
   trino: {host: host.docker.internal, port: 8081}
 image: {repository: bankstream-ai-model-api, tag: local, pullPolicy: Never}
+credentials:
+  existingSecret: bankstream-storage
+postgres:
+  enabled: true
+  image: {repository: postgres, tag: 16.6-alpine, pullPolicy: IfNotPresent}
+  storage: {size: 1Gi, storageClassName: local-path}
+  service: {clusterIP: 192.168.194.223, port: 5432}
+minio:
+  enabled: true
+  image: {repository: tobi312/minio, tag: RELEASE.2025-09-07T16-13-09Z, pullPolicy: Never}
+  storage: {size: 2Gi, storageClassName: local-path}
+  service: {clusterIP: 192.168.194.222, apiPort: 9000, consolePort: 9001}
 resources:
   mlflow:
     requests: {cpu: 100m, memory: 512Mi}
@@ -19,3 +31,9 @@ resources:
   modelApi:
     requests: {cpu: 100m, memory: 512Mi}
     limits: {cpu: "1", memory: 2Gi}
+  postgres:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  minio:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
