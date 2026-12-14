@@ -1,6 +1,6 @@
 apiVersion: v2
 name: bankstream-m5
-description: Local Helm deployment for BankStream AI model tracking and scoring (M5 foundation)
+description: Local Helm deployment for BankStream AI streaming, storage, model tracking, and scoring (M5)
 type: application
 version: 0.1.0
 appVersion: "1.0.0"

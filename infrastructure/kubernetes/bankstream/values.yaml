@@ -24,6 +24,13 @@ minio:
   image: {repository: tobi312/minio, tag: RELEASE.2025-09-07T16-13-09Z, pullPolicy: Never}
   storage: {size: 2Gi, storageClassName: local-path}
   service: {clusterIP: 192.168.194.222, apiPort: 9000, consolePort: 9001}
+kafka:
+  enabled: true
+  image: {repository: apache/kafka, tag: 3.9.1, pullPolicy: IfNotPresent}
+  storage: {size: 2Gi, storageClassName: local-path}
+  service: {clusterIP: 192.168.194.224, port: 9092, externalPort: 30092, advertisedHost: 192.168.139.2}
+  nodeId: 1
+  numPartitions: 1
 resources:
   mlflow:
     requests: {cpu: 100m, memory: 512Mi}
@@ -37,3 +44,6 @@ resources:
   minio:
     requests: {cpu: 100m, memory: 256Mi}
     limits: {cpu: "1", memory: 1Gi}
+  kafka:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {cpu: "1", memory: 2Gi}

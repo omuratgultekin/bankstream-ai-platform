@@ -12,6 +12,17 @@ helm template bankstream infrastructure/kubernetes/bankstream --namespace bankst
 kubectl wait --namespace bankstream --for=condition=Ready pod -l app.kubernetes.io/component=model-api --timeout=180s
 kubectl wait --namespace bankstream --for=condition=Ready pod -l app.kubernetes.io/component=postgres --timeout=180s
 kubectl wait --namespace bankstream --for=condition=Ready pod -l app.kubernetes.io/component=minio --timeout=180s
+kubectl wait --namespace bankstream --for=condition=Ready pod -l app.kubernetes.io/component=kafka --timeout=240s
+
+kafka_node="$(kubectl get node orbstack -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}' | awk '{print $1}')"
+kafka_port="$(kubectl get service bankstream-kafka-external --namespace bankstream -o jsonpath='{.spec.ports[0].nodePort}')"
+kafka_bootstrap="$kafka_node:$kafka_port"
+docker run --rm --network bankstream-ai_default apache/kafka:3.9.1 \
+  /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$kafka_bootstrap" \
+  --create --if-not-exists --topic transactions --partitions 1 --replication-factor 1 >/dev/null
+docker run --rm --network bankstream-ai_default apache/kafka:3.9.1 \
+  /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$kafka_bootstrap" --list | grep -qx transactions
+echo "PASS Kubernetes Kafka broker and transactions topic: $kafka_bootstrap"
 
 catalog_tables="$(kubectl exec --namespace bankstream statefulset/bankstream-postgres -- psql -U bankstream -d bankstream -Atc "select count(*) from iceberg_tables")"
 [[ "$catalog_tables" -ge 2 ]] || { echo "Expected migrated Iceberg catalog tables; found $catalog_tables" >&2; exit 1; }

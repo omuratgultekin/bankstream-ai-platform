@@ -110,7 +110,37 @@ def run_batch() -> dict[str, Any]:
             F.col("is_suspicious").cast("boolean"),
             F.to_date("event_time").alias("event_date"),
         )
+        bronze_rows = canonical.count()
+        payload_columns = [
+            "event_time",
+            "customer_id",
+            "amount",
+            "currency",
+            "merchant_category",
+            "country",
+            "scenario",
+            "is_suspicious",
+            "event_date",
+        ]
+        conflicting_ids = (
+            canonical.where(F.col("transaction_id").isNotNull())
+            .groupBy("transaction_id")
+            .agg(F.countDistinct(F.struct(*payload_columns)).alias("payload_versions"))
+            .where(F.col("payload_versions") > 1)
+        )
+        if conflicting_ids.limit(1).count():
+            raise ValueError("Silver data quality gate failed: transaction_id has conflicting payloads")
+
+        # Bronze stays append-only. Replayed Kafka events with the same ID and
+        # identical payload collapse to one Silver row; conflicting payloads fail above.
+        null_ids = canonical.where(F.col("transaction_id").isNull())
+        canonical = (
+            canonical.where(F.col("transaction_id").isNotNull())
+            .dropDuplicates(["transaction_id"])
+            .unionByName(null_ids)
+        )
         metrics = validate_silver(canonical)
+        metrics["bronze_duplicate_rows"] = bronze_rows - canonical.count()
 
         spark.sql("CREATE NAMESPACE IF NOT EXISTS iceberg.silver")
         spark.sql("CREATE NAMESPACE IF NOT EXISTS iceberg.gold")

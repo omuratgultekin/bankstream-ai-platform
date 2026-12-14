@@ -23,14 +23,17 @@ raw = (spark.readStream.format("kafka").option("kafka.bootstrap.servers", os.get
 parsed = raw.select(F.from_json(F.col("value").cast("string"), schema).alias("e"), F.col("value").cast("string").alias("raw"))
 valid = parsed.where(F.col("e.transaction_id").isNotNull() & F.col("e.event_time").isNotNull() & (F.col("e.amount") >= 0)).select("e.*").dropDuplicates(["transaction_id"])
 invalid = parsed.where(F.col("e.transaction_id").isNull() | F.col("e.event_time").isNull() | (F.col("e.amount") < 0)).select("raw")
+bronze_path = os.getenv("BANKSTREAM_BRONZE_PATH", "s3a://bankstream/bronze/transactions-v2/")
+quarantine_path = os.getenv("BANKSTREAM_QUARANTINE_PATH", "s3a://bankstream/quarantine/malformed-v2")
+checkpoint_root = os.getenv("BANKSTREAM_STREAM_CHECKPOINT", "s3a://bankstream/checkpoints/transactions-v2")
 
 def write_valid(batch, batch_id):
     if batch.isEmpty(): return
-    (batch.withColumn("_ingest_batch_id", F.lit(batch_id)).write.mode("overwrite").partitionBy("event_date").parquet(f"s3a://bankstream/bronze/transactions-v2/batch_id={batch_id}"))
+    (batch.withColumn("_ingest_batch_id", F.lit(batch_id)).write.mode("overwrite").partitionBy("event_date").parquet(f"{bronze_path.rstrip('/')}/batch_id={batch_id}"))
 
 def add_event_date(df): return df.withColumn("event_date", F.to_date("event_time"))
-valid_query = add_event_date(valid).writeStream.foreachBatch(write_valid).option("checkpointLocation", "s3a://bankstream/checkpoints/transactions-v2").start()
+valid_query = add_event_date(valid).writeStream.foreachBatch(write_valid).option("checkpointLocation", f"{checkpoint_root.rstrip('/')}/valid").start()
 def write_invalid(batch, batch_id):
-    if not batch.isEmpty(): batch.write.mode("append").json("s3a://bankstream/quarantine/malformed-v2")
-invalid_query = invalid.writeStream.foreachBatch(write_invalid).option("checkpointLocation", "s3a://bankstream/checkpoints/quarantine-v2").start()
+    if not batch.isEmpty(): batch.write.mode("append").json(quarantine_path)
+invalid_query = invalid.writeStream.foreachBatch(write_invalid).option("checkpointLocation", f"{checkpoint_root.rstrip('/')}/quarantine").start()
 spark.streams.awaitAnyTermination()

@@ -8,6 +8,8 @@ cd "$(dirname "$0")/.."
 }
 postgres_ip="$(kubectl get service bankstream-postgres --namespace bankstream -o jsonpath='{.spec.clusterIP}')"
 minio_ip="$(kubectl get service bankstream-minio --namespace bankstream -o jsonpath='{.spec.clusterIP}')"
-[[ -n "$postgres_ip" && -n "$minio_ip" ]] || { echo "M5 storage services are missing" >&2; exit 1; }
-BANKSTREAM_POSTGRES_HOST="$postgres_ip" BANKSTREAM_S3_ENDPOINT="http://$minio_ip:9000" \
+broker="$(kubectl get node orbstack -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}' | awk '{print $1}')"
+broker_port="$(kubectl get service bankstream-kafka-external --namespace bankstream -o jsonpath='{.spec.ports[0].nodePort}')"
+[[ -n "$postgres_ip" && -n "$minio_ip" && -n "$broker" && -n "$broker_port" ]] || { echo "M5 Kafka/storage services are missing" >&2; exit 1; }
+BANKSTREAM_KAFKA_BOOTSTRAP_SERVERS="$broker:$broker_port" BANKSTREAM_S3_ENDPOINT="http://$minio_ip:9000" \
   docker compose --profile jobs up --build spark

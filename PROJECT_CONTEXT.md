@@ -1,6 +1,6 @@
 # BankStream AI — Project Context & Handoff
 
-**Status:** M1–M4 implemented locally and acceptance-tested; M5 local Kubernetes model serving plus PostgreSQL/MinIO storage integration implemented and acceptance-tested.
+**Status:** M1–M4 implemented locally and acceptance-tested; M5 local Kubernetes Kafka/storage/model services with Compose Spark integration implemented and acceptance-tested.
 **Purpose:** Portable, demonstrable banking data engineering + AI/ML portfolio project.  
 **Last updated:** 2026-12-14.
 
@@ -8,9 +8,10 @@
 
 - M1 Compose stack and Kafka → Spark Structured Streaming → MinIO Bronze pipeline are implemented and documented in `docs/m1-acceptance-results.md`.
 - M2 Airflow-scheduled Spark batch transformations, quality gates, Iceberg JDBC catalog backed by PostgreSQL, and Trino access over MinIO are implemented and acceptance-tested; observed results are in `docs/m2-acceptance-results.md`.
+- M2 Silver removes identical Kafka replays by `transaction_id` while rejecting conflicting payloads; Bronze remains append-only for auditability.
 - M3 Superset on the optional Compose profile is connected to Trino and provisions two datasets, eight charts, and the `BankStream Transaction Monitoring` dashboard; all eight chart queries and combined M2/M3 acceptance checks passed. Results are in `docs/m3-acceptance-results.md`.
 - M4 trains a leakage-checked LogisticRegression pipeline from Silver using chronological 60/20/20 partitions, logs model/metrics/artifacts to local MLflow, and serves scores through FastAPI. Acceptance evidence and synthetic-label caveats are in `docs/m4-acceptance-results.md`.
-- M5 local integration: Helm deploys MLflow, FastAPI, PostgreSQL Iceberg catalog, and MinIO object storage to OrbStack Kubernetes with persistent volumes. Compose Airflow, Trino, Superset, Spark, and M4 model API can use the Kubernetes PostgreSQL/MinIO endpoints; Kafka and compute remain on Compose. M2 batch reconciliation and all eight Superset chart queries passed across this boundary. Use `./scripts/start-m5-integrated.sh` to enable it and `./scripts/use-compose-storage.sh` to revert Compose services to local Compose storage. See `docs/m5-acceptance-results.md`.
+- M5 local integration: Helm deploys single-node Kafka, MLflow, FastAPI, PostgreSQL Iceberg catalog, and MinIO on OrbStack Kubernetes with persistent volumes. Compose Spark compute, Airflow, Trino, Superset, and M4 API connect across to Kubernetes Kafka/storage. Publish events with `./scripts/produce-m5.sh`; the M2 batch, all eight Superset chart queries, and M5 streaming acceptance passed. Start with `./scripts/start-m5-integrated.sh`; run `./scripts/use-compose-storage.sh` to revert Compose clients to Compose services. See `docs/m5-acceptance-results.md`.
 - Google Colab remains optional for heavier or exploratory ML training. Local M4 does not need Colab or a GPU. AWS and Azure remain later deployment phases.
 
 ## 1. Background and portfolio integrity
@@ -87,8 +88,8 @@ Do **not** add Hive, Drill, Delta, Feast, Kubeflow, KServe, and other components
 - **Status:** Implemented and acceptance-tested locally; see `docs/m4-acceptance-results.md`.
 
 ### M5 — Kubernetes and multi-cloud
-- **Local serving and storage integration implemented and acceptance-tested:** OrbStack Kubernetes + Helm runs MLflow, FastAPI, PostgreSQL Iceberg catalog, and MinIO with PVCs. Compose Airflow/Trino/Superset successfully used the K8s catalog and object store: 1,000 Silver rows, 20 Gold groups, 1,000 reconciled Gold transactions; all 8 Superset chart queries passed. See `docs/m5-acceptance-results.md`.
-- **Still on Compose:** Kafka and Spark compute. Next migrate these deliberately, then assess whether the remaining orchestration/analytics services benefit from Kubernetes. AWS/Azure deployment remains later; OrbStack service IPs are local-only.
+- **Local streaming, serving, and storage integration implemented and acceptance-tested:** OrbStack Kubernetes + Helm runs single-node Kafka, MLflow, FastAPI, PostgreSQL Iceberg catalog, and MinIO with PVCs. Compose Spark streamed 1,000 valid records from Kubernetes Kafka to Kubernetes MinIO and quarantined 3 malformed records. M2 Silver/Gold reconciliation and all 8 Superset chart queries passed on Kubernetes storage. See `docs/m5-acceptance-results.md`.
+- **Still on Compose:** Spark compute and orchestration/analytics services. Consider running Spark on Kubernetes next, then assess whether the remaining orchestration/analytics services benefit from Kubernetes. AWS/Azure deployment remains later; OrbStack service IPs are local-only.
 - AWS EKS/S3, then Azure AKS/Blob/ADLS; Terraform modules remain later work.
 - Cost controls, teardown instructions, CI/CD, portability checks.
 
@@ -132,8 +133,8 @@ bankstream-ai-platform/
 
 ## 9. Current milestone and next steps
 
-M1–M4 are complete and acceptance-tested locally. M5 runs MLflow, FastAPI, PostgreSQL, and MinIO in OrbStack Kubernetes; the M2 DAG and M3 Superset analytics have passed while using the Kubernetes storage. Start the integrated environment with `./scripts/start-m5-integrated.sh`; run `./scripts/m2-acceptance.sh`, `./scripts/m3-acceptance.sh`, and `./scripts/m5-acceptance.sh`. Return Compose analytics services to Compose storage with `./scripts/use-compose-storage.sh`. Kafka and Spark compute remain on Compose. Google Colab is optional; AWS/Azure are later phases. Present M4 metrics with the synthetic amount-based label limitation, not as evidence of real fraud performance.
+M1–M4 are complete and acceptance-tested locally. M5 runs single-node Kafka, MLflow, FastAPI, PostgreSQL, and MinIO in OrbStack Kubernetes; Compose Spark streams from Kubernetes Kafka to Kubernetes MinIO. M2/M3 have passed across this storage boundary. Start the integrated environment with `./scripts/start-m5-integrated.sh`; verify with `./scripts/m5-kafka-acceptance.sh`, `./scripts/m2-acceptance.sh`, `./scripts/m3-acceptance.sh`, and `./scripts/m5-acceptance.sh`. Revert Compose clients to local Compose Kafka/storage with `./scripts/use-compose-storage.sh`. Google Colab is optional; AWS/Azure are later phases. Present M4 metrics with the synthetic amount-based label limitation, not as evidence of real fraud performance.
 
 **Suggested next-chat instruction:**
 
-> Continue BankStream AI from the repository `PROJECT_CONTEXT.md`. M1–M4 are implemented and acceptance-tested. M5 runs MLflow, FastAPI, PostgreSQL, and MinIO on OrbStack Kubernetes; Compose Airflow/Trino/Superset have passed against Kubernetes storage. Kafka and Spark compute remain on Compose. Continue M5 by migrating streaming compute in stages. Keep synthetic-label limitations explicit; Google Colab is optional for ML training, and AWS/Azure remain later deployment phases.
+> Continue BankStream AI from the repository `PROJECT_CONTEXT.md`. M1–M4 are implemented and acceptance-tested. M5 runs single-node Kafka, MLflow, FastAPI, PostgreSQL, and MinIO on OrbStack Kubernetes; Compose Spark, Airflow, Trino, and Superset integrate with Kubernetes services. Continue M5 by evaluating Spark-on-Kubernetes and portability to cloud environments. Keep synthetic-label limitations explicit; Google Colab is optional, and AWS/Azure remain later deployment phases.

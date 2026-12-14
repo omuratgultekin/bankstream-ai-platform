@@ -1,4 +1,4 @@
-.PHONY: up up-m2 up-m3 up-m4 down down-m2 down-m3 down-m4 train-m4 status test-unit topic producer spark m5-spark acceptance m2-acceptance m3-acceptance m4-acceptance deploy-m5 deploy-m5-storage start-m5 use-compose-storage m5-acceptance
+.PHONY: up up-m2 up-m3 up-m4 down down-m2 down-m3 down-m4 train-m4 status test-unit topic producer producer-m5 spark m5-spark acceptance m2-acceptance m3-acceptance m4-acceptance deploy-m5 deploy-m5-storage start-m5 use-compose-storage m5-acceptance m5-kafka-acceptance
 up:
 	./scripts/start.sh
 
@@ -35,6 +35,9 @@ topic:
 producer:
 	PYTHONPATH=src .venv/bin/python -m bankstream.producer --count 1000
 
+producer-m5:
+	./scripts/produce-m5.sh --count 1000
+
 spark:
 	docker compose --profile jobs up --build spark
 
@@ -70,3 +73,6 @@ use-compose-storage:
 
 m5-acceptance:
 	./scripts/m5-acceptance.sh
+
+m5-kafka-acceptance:
+	./scripts/m5-kafka-acceptance.sh
