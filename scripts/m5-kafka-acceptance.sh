@@ -12,14 +12,16 @@ kafka_node="$(kubectl get node orbstack -o jsonpath='{.status.addresses[?(@.type
 kafka_port="$(kubectl get service bankstream-kafka-external --namespace bankstream -o jsonpath='{.spec.ports[0].nodePort}')"
 run_id="$(date -u +%Y%m%d-%H%M%S)"
 topic="bankstream_spark_acceptance_${run_id//-/_}"
-job="bankstream-spark-acceptance-$run_id"
+job_prefix="bankstream-spark-acceptance-$run_id"
+first_job="$job_prefix-first"
+restart_job="$job_prefix-restart"
 bootstrap="$kafka_node:$kafka_port"
 bronze="s3a://bankstream/acceptance/spark-k8s/$run_id/bronze"
 quarantine="s3a://bankstream/acceptance/spark-k8s/$run_id/quarantine"
 checkpoint="s3a://bankstream/checkpoints/spark-k8s-acceptance/$run_id"
 
 cleanup() {
-  kubectl delete job "$job" --namespace bankstream --ignore-not-found --wait=false >/dev/null 2>&1 || true
+  kubectl delete job "$first_job" "$restart_job" --namespace bankstream --ignore-not-found --wait=false >/dev/null 2>&1 || true
   docker run --rm --network bankstream-ai_default apache/kafka:3.9.1 \
     /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$bootstrap" --delete --topic "$topic" >/dev/null 2>&1 || true
 }
@@ -31,11 +33,19 @@ docker run --rm --network bankstream-ai_default apache/kafka:3.9.1 \
 KAFKA_BOOTSTRAP_SERVERS="$bootstrap" KAFKA_TOPIC="$topic" PYTHONPATH=src \
   "$PYTHON" -m bankstream.producer --count 1000 --seed 42 --malformed 3
 
-kubectl apply --namespace bankstream -f - <<EOF
+create_spark_job() {
+  local job_name="$1"
+  local verify_after="$2"
+  local command="/opt/spark/bin/spark-submit --master 'local[2]' --conf spark.jars.ivySettings=/app/spark/ivysettings.xml --conf spark.jars.ivy=/opt/spark/.ivy2 --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5,org.apache.hadoop:hadoop-aws:3.3.4 /app/spark/stream_to_minio.py"
+  if [[ "$verify_after" == "true" ]]; then
+    command="$command && /opt/spark/bin/spark-submit --master 'local[2]' --conf spark.jars.ivySettings=/app/spark/ivysettings.xml --conf spark.jars.ivy=/opt/spark/.ivy2 --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5,org.apache.hadoop:hadoop-aws:3.3.4 /app/spark/verify_minio.py"
+  fi
+
+  kubectl apply --namespace bankstream -f - <<EOF
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: $job
+  name: $job_name
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 360
@@ -47,18 +57,7 @@ spec:
           image: bankstream-ai-spark:local
           imagePullPolicy: Never
           command: ["/bin/bash", "-lc"]
-          args:
-            - >-
-              /opt/spark/bin/spark-submit --master 'local[2]'
-              --conf spark.jars.ivySettings=/app/spark/ivysettings.xml
-              --conf spark.jars.ivy=/opt/spark/.ivy2
-              --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5,org.apache.hadoop:hadoop-aws:3.3.4
-              /app/spark/stream_to_minio.py &&
-              /opt/spark/bin/spark-submit --master 'local[2]'
-              --conf spark.jars.ivySettings=/app/spark/ivysettings.xml
-              --conf spark.jars.ivy=/opt/spark/.ivy2
-              --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5,org.apache.hadoop:hadoop-aws:3.3.4
-              /app/spark/verify_minio.py
+          args: ["$command"]
           env:
             - {name: BANKSTREAM_STREAMING_TRIGGER, value: available-now}
             - {name: KAFKA_BOOTSTRAP_SERVERS, value: "$kafka_node:$kafka_port"}
@@ -75,12 +74,21 @@ spec:
             requests: {cpu: 500m, memory: 1Gi}
             limits: {cpu: "2", memory: 2Gi}
 EOF
+}
 
-if ! kubectl wait --namespace bankstream --for=condition=Complete "job/$job" --timeout=360s; then
-  kubectl logs --namespace bankstream "job/$job" || true
+create_spark_job "$first_job" false
+if ! kubectl wait --namespace bankstream --for=condition=Complete "job/$first_job" --timeout=360s; then
+  kubectl logs --namespace bankstream "job/$first_job" || true
   exit 1
 fi
-result="$(kubectl logs --namespace bankstream "job/$job")"
+echo "PASS: first Spark pod completed; starting a fresh pod with the same Kafka topic and MinIO checkpoint."
+
+create_spark_job "$restart_job" true
+if ! kubectl wait --namespace bankstream --for=condition=Complete "job/$restart_job" --timeout=360s; then
+  kubectl logs --namespace bankstream "job/$restart_job" || true
+  exit 1
+fi
+result="$(kubectl logs --namespace bankstream "job/$restart_job")"
 printf '%s\n' "$result" | grep 'ACCEPTANCE_RESULT'
 echo "$result" | grep -Eq 'rows=1000 unique=1000 quarantined_records=3'
-echo 'PASS: Kubernetes Spark processed 1,000 valid events from Kubernetes Kafka and quarantined 3 malformed records in Kubernetes MinIO'
+echo 'PASS: Kubernetes Spark resumed from the persisted checkpoint in a fresh pod; Bronze has 1,000 unique events and quarantine has exactly 3 malformed records'

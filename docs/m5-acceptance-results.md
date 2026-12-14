@@ -40,6 +40,7 @@ Command: `./scripts/m5-acceptance.sh`
 - Host event generation targets M5 Kafka with `./scripts/produce-m5.sh --count 1000` (or `make producer-m5`).
 - Kubernetes Spark streaming deployment: 1/1 Ready, using the locally built non-root ARM64 Spark image with Kafka/S3A connector dependencies cached in the image.
 - `./scripts/m5-kafka-acceptance.sh`: passed through Kubernetes Kafka → Kubernetes Spark → Kubernetes MinIO; 1,000/1,000 unique valid events and exactly 3 malformed events quarantined. The test uses an isolated topic, checkpoint, and object prefix.
+- Fresh-pod checkpoint resume (2026-12-14): passed. The acceptance workflow completed once, then started a new Spark pod against the same Kafka topic and MinIO checkpoint; the final result remained `rows=1000 unique=1000 quarantined_records=3`. This verifies checkpoint reuse across pod recreation after a completed run; it does not simulate killing Spark during an active batch.
 
 The Compose services use OrbStack's local Kubernetes node/service networks. This is a local integration for the OrbStack profile, not a portable cloud network configuration; AWS/Azure need environment-specific service endpoints and storage configuration.
 
