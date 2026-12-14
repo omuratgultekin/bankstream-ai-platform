@@ -1,0 +1,49 @@
+{{- if .Values.modelApi.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-model-api
+  labels:
+    {{- include "bankstream.labels" . | nindent 4 }}
+    app.kubernetes.io/component: model-api
+spec:
+  replicas: {{ .Values.modelApi.replicas }}
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: model-api}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: model-api}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001}
+      containers:
+        - name: model-api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["uvicorn", "bankstream_ml.api:app", "--host", "0.0.0.0", "--port", "8000"]
+          env:
+            - {name: MLFLOW_TRACKING_URI, value: "http://{{ .Release.Name }}-mlflow:{{ .Values.mlflow.service.port }}"}
+            - {name: M4_MODEL_MANIFEST, value: /mlflow/active/manifest.json}
+            - {name: TRINO_HOST, value: {{ .Values.modelApi.trino.host | quote }}}
+            - {name: TRINO_PORT, value: {{ .Values.modelApi.trino.port | quote }}}
+          ports: [{name: http, containerPort: 8000}]
+          startupProbe: {httpGet: {path: /health, port: http}, periodSeconds: 5, failureThreshold: 36}
+          readinessProbe: {httpGet: {path: /health, port: http}, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /health, port: http}, periodSeconds: 10}
+          resources: {{- toYaml .Values.resources.modelApi | nindent 12 }}
+          volumeMounts: [{name: mlflow-data, mountPath: /mlflow, readOnly: true}]
+      volumes:
+        - name: mlflow-data
+          persistentVolumeClaim: {claimName: {{ .Release.Name }}-mlflow}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-model-api
+  labels:
+    {{- include "bankstream.labels" . | nindent 4 }}
+    app.kubernetes.io/component: model-api
+spec:
+  type: {{ .Values.modelApi.service.type }}
+  selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: model-api}
+  ports: [{name: http, port: {{ .Values.modelApi.service.port }}, targetPort: http}]
+{{- end }}

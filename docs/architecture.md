@@ -7,8 +7,10 @@ diagram loads without Mermaid's interactive renderer.
 
 Editable diagram source: [`architecture.mmd`](architecture.mmd).
 
-Solid arrows show the implemented M1–M4 data and model flow. Dashed arrows
+Solid arrows show the implemented M1–M5 data and model flow. Dashed arrows
 show orchestration/catalog relationships or optional future environments.
 The project uses deterministic synthetic data; model scores are portfolio
 demonstrations, not verified banking fraud decisions. Google Colab is optional
-for training; Kubernetes, AWS, and Azure remain later deployment phases.
+for training; M5 runs MLflow and FastAPI on local OrbStack Kubernetes, while
+the streaming/lakehouse stack remains on Compose. AWS and Azure remain later
+deployment phases.

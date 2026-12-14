@@ -1,0 +1,46 @@
+{{- if .Values.mlflow.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-mlflow
+  labels:
+    {{- include "bankstream.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mlflow
+spec:
+  strategy:
+    type: Recreate
+  replicas: {{ .Values.mlflow.replicas }}
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: mlflow}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: mlflow}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001}
+      containers:
+        - name: mlflow
+          image: "{{ .Values.mlflow.image.repository }}:{{ .Values.mlflow.image.tag }}"
+          imagePullPolicy: {{ .Values.mlflow.image.pullPolicy }}
+          command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--workers", "1", "--backend-store-uri", "sqlite:////mlflow/mlflow.db", "--artifacts-destination", "/mlflow/artifacts", "--allowed-hosts", {{ .Values.mlflow.allowedHosts | quote }}]
+          ports: [{name: http, containerPort: 5000}]
+          startupProbe: {httpGet: {path: /health, port: http}, periodSeconds: 5, failureThreshold: 36}
+          readinessProbe: {httpGet: {path: /health, port: http}, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /health, port: http}, periodSeconds: 10}
+          resources: {{- toYaml .Values.resources.mlflow | nindent 12 }}
+          volumeMounts: [{name: mlflow-data, mountPath: /mlflow}]
+      volumes:
+        - name: mlflow-data
+          persistentVolumeClaim: {claimName: {{ .Release.Name }}-mlflow}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-mlflow
+  labels:
+    {{- include "bankstream.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mlflow
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: mlflow}
+  ports: [{name: http, port: {{ .Values.mlflow.service.port }}, targetPort: http}]
+{{- end }}

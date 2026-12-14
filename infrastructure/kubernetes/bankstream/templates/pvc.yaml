@@ -1,0 +1,16 @@
+{{- if .Values.mlflow.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-mlflow
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "bankstream.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: {{ .Values.mlflow.storage.storageClassName | quote }}
+  resources:
+    requests:
+      storage: {{ .Values.mlflow.storage.size }}
+{{- end }}

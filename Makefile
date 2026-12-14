@@ -1,4 +1,4 @@
-.PHONY: up up-m2 up-m3 up-m4 down down-m2 down-m3 down-m4 train-m4 status test-unit topic producer spark acceptance m2-acceptance m3-acceptance m4-acceptance
+.PHONY: up up-m2 up-m3 up-m4 down down-m2 down-m3 down-m4 train-m4 status test-unit topic producer spark acceptance m2-acceptance m3-acceptance m4-acceptance deploy-m5 m5-acceptance
 up:
 	./scripts/start.sh
 
@@ -52,3 +52,9 @@ m3-acceptance:
 
 m4-acceptance:
 	./scripts/m4-acceptance.sh
+
+deploy-m5:
+	./scripts/deploy-m5.sh
+
+m5-acceptance:
+	./scripts/m5-acceptance.sh

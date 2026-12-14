@@ -15,4 +15,6 @@ flowchart TB
   TRAIN --> MLFLOW["M4 · MLflow tracking"]
   MLFLOW --> API["M4 · FastAPI scoring"]
   COLAB["Optional · Google Colab"] -. optional training .-> TRAIN
-  CLOUD["Later · Kubernetes / AWS / Azure"] -. later deployment .-> API
+  K8S["M5 · OrbStack Kubernetes + Helm: MLflow + FastAPI"]
+  API --> K8S
+  K8S -. later cloud deployment .-> CLOUD["AWS EKS / Azure AKS"]

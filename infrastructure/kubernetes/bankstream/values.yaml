@@ -1,0 +1,21 @@
+nameOverride: ""
+mlflow:
+  enabled: true
+  replicas: 1
+  image: {repository: bankstream-ai-model-api, tag: local, pullPolicy: Never}
+  service: {port: 5000}
+  storage: {size: 5Gi, storageClassName: local-path}
+  allowedHosts: "bankstream-mlflow,bankstream-mlflow:5000,bankstream-mlflow.bankstream.svc,bankstream-mlflow.bankstream.svc:5000,localhost,localhost:5000,127.0.0.1,127.0.0.1:5000"
+modelApi:
+  enabled: true
+  replicas: 1
+  service: {type: ClusterIP, port: 8000}
+  trino: {host: host.docker.internal, port: 8081}
+image: {repository: bankstream-ai-model-api, tag: local, pullPolicy: Never}
+resources:
+  mlflow:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {cpu: "1", memory: 2Gi}
+  modelApi:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {cpu: "1", memory: 2Gi}

@@ -10,7 +10,7 @@
 
 The diagram is a static, colourful SVG so GitHub displays it directly without waiting for Mermaid rendering. Editable Mermaid source: [`docs/architecture.mmd`](docs/architecture.mmd). [Architecture notes](docs/architecture.md).
 
-**Data path:** the event generator publishes transactions to Kafka. Spark writes valid stream events to MinIO Bronze. Airflow schedules a separate Spark batch job that builds Iceberg Silver and Gold tables; PostgreSQL stores the Iceberg catalog metadata. Trino reads those tables for Superset and for M4 model training. MLflow tracks the model run and stores its artifacts; FastAPI loads the trained model and serves local scores. Google Colab is optional, and Kubernetes/AWS/Azure are later phases.
+**Data path:** the event generator publishes transactions to Kafka. Spark writes valid stream events to MinIO Bronze. Airflow schedules a separate Spark batch job that builds Iceberg Silver and Gold tables; PostgreSQL stores the Iceberg catalog metadata. Trino reads those tables for Superset and for M4 model training. MLflow tracks the model run and stores its artifacts; FastAPI loads the trained model and serves local scores. M5 runs MLflow and FastAPI on local Kubernetes; the streaming/lakehouse services remain on Compose, and AWS/Azure are later phases. Google Colab is optional.
 
 ## What works today
 
@@ -20,7 +20,7 @@ The diagram is a static, colourful SVG so GitHub displays it directly without wa
 | **M2 · Lakehouse and orchestration** | Airflow runs Spark batch transformations and quality gates; Silver and Gold are Iceberg tables in MinIO, catalogued in PostgreSQL and queried with Trino. |
 | **M3 · Analytics** | Superset connects to Trino and provisions two datasets and an eight-chart transaction monitoring dashboard. |
 | **M4 · Local ML baseline** | Silver → chronological 60/20/20 evaluation → leakage-checked scikit-learn pipeline → MLflow tracking/artifacts → FastAPI scoring. |
-| **Next · M5** | Local Kubernetes/Helm, then cloud deployment planning for AWS and Azure. |
+| **M5 · Local Kubernetes foundation** | Helm deploys MLflow and FastAPI scoring on OrbStack Kubernetes; the existing M4 model/run data is copied into a Kubernetes persistent volume. Kafka/Spark/lakehouse remain on Compose for this first migration slice. |
 
 ## Services and connections
 
@@ -101,11 +101,23 @@ python -m pip install pytest
 
 M1’s streaming-only and M2’s lakehouse-only workflows are also available through `./scripts/start.sh`, `./scripts/start-m2.sh`, `./scripts/acceptance.sh`, and `./scripts/m2-acceptance.sh`.
 
+### M5 local Kubernetes slice
+
+Enable Kubernetes in OrbStack Settings, install Helm (`brew install helm`), and start the M4 Compose stack first. The deployment builds the ARM64 model image, exports the current MLflow SQLite database and artifacts into a Kubernetes persistent volume, then starts MLflow and the scoring API as Kubernetes workloads:
+
+```bash
+./scripts/start-m4.sh
+./scripts/deploy-m5.sh
+./scripts/m5-acceptance.sh
+```
+
+The acceptance script temporarily forwards the scoring API to `http://127.0.0.1:18000` and checks readiness, model metadata, live scoring, and invalid-input rejection. Inspect the release with `kubectl -n bankstream get pods,pvc,services`; remove its workloads with `helm -n bankstream uninstall bankstream`. The PVC is retained when the Helm release is removed. M1–M3 services and Trino-backed dashboard analytics remain on Compose; this first slice tests model serving in Kubernetes, not a full data-platform migration. Google Colab is optional, while AWS and Azure remain later phases.
+
 ## Technology and roadmap
 
 **Implemented locally:** Python · Apache Kafka · Apache Spark / PySpark · MinIO · Apache Iceberg · PostgreSQL · Apache Airflow · Trino · Apache Superset · Docker Compose.
 
-Google Colab remains optional for later or heavier ML training; the current scikit-learn baseline runs locally and needs no GPU. Kubernetes is the next milestone; AWS and Azure are reserved for later deployment phases. See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for design decisions, milestone gates, and handoff notes.
+Google Colab remains optional for later or heavier ML training; the current scikit-learn baseline runs locally and needs no GPU. The M5 local Kubernetes scoring slice is implemented; AWS and Azure are reserved for later deployment phases. See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for design decisions, milestone gates, and handoff notes.
 
 ## Image provenance note
 

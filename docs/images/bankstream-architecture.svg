@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1840" viewBox="0 0 1100 1840" role="img" aria-labelledby="title desc">
   <title id="title">BankStream AI — colourful end-to-end architecture</title>
-  <desc id="desc">A top-to-bottom architecture: synthetic transactions flow through Kafka and Spark to MinIO, Airflow orchestrates Iceberg lakehouse batches, Trino feeds Superset analytics and an MLflow-tracked model served by FastAPI. Colab and cloud deployment are optional later phases.</desc>
+  <desc id="desc">A top-to-bottom architecture: synthetic transactions flow through Kafka and Spark to MinIO, Airflow orchestrates Iceberg lakehouse batches, Trino feeds Superset analytics and an MLflow-tracked model served by FastAPI. OrbStack Kubernetes and Helm run the local M5 serving slice; Colab is optional, AWS and Azure are later phases.</desc>
   <defs>
     <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#f8fbff"/><stop offset="1" stop-color="#eef3fb"/></linearGradient>
     <filter id="shadow" x="-15%" y="-15%" width="130%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#23324b" flood-opacity=".12"/></filter>
@@ -68,8 +68,8 @@
   <text x="265" y="1652" text-anchor="middle" class="detail" fill="#53657c">Google Colab → scikit-learn</text>
   <path d="M456 1633h62v-133h127" class="meta"/>
   <rect x="75" y="1685" width="380" height="76" rx="16" fill="#fff" stroke="#aab7c7" stroke-dasharray="7 6"/>
-  <text x="265" y="1716" text-anchor="middle" class="section">LATER DEPLOYMENT</text>
-  <text x="265" y="1742" text-anchor="middle" class="detail" fill="#53657c">Kubernetes · AWS · Azure → FastAPI</text>
-  <path d="M456 1723h128v41h61" class="meta"/>
-  <text x="70" y="1818" class="tag">SYNTHETIC PORTFOLIO DATA · MODEL SCORES ARE NOT BANK-GRADE FRAUD DECISIONS</text>
+  <text x="265" y="1716" text-anchor="middle" class="section">M5 · LOCAL KUBERNETES</text>
+  <text x="265" y="1742" text-anchor="middle" class="detail" fill="#53657c">OrbStack · Helm · MLflow + FastAPI</text>
+  <path d="M456 1723h128v41h61" class="conn"/>
+  <text x="70" y="1818" class="tag">SYNTHETIC PORTFOLIO DATA · AWS/AZURE LATER · MODEL SCORES ARE NOT BANK-GRADE FRAUD DECISIONS</text>
 </svg>
