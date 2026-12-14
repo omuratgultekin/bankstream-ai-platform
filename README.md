@@ -61,7 +61,16 @@ Detailed run logs: [M1](docs/m1-acceptance-results.md) · [M2](docs/m2-acceptanc
 
 M4 uses the 1,000-row Silver sample. The saved model's test metrics were precision **1.00**, recall **1.00**, average precision **1.00**, and false-positive rate **0.00** on a 200-row chronological holdout. These unusually clean scores reflect the generator's amount-based label rules and are **not evidence of real-world fraud detection**. The model/API timing and full acceptance output are in the M4 results log.
 
-## Run locally
+## Choose a runtime
+
+BankStream has two local run modes. **Use Docker Compose for the default, simplest end-to-end development flow.** Use **OrbStack Kubernetes for the M5 deployment demonstration**. M5 is intentionally hybrid: Kafka, streaming Spark, PostgreSQL, MinIO, MLflow, and the M5 scoring API run in Kubernetes, while Airflow, Trino, Superset, and Spark batch run in Compose and connect to Kubernetes storage. The two modes share the same codebase; they are not two fully independent deployments of every service.
+
+| Mode | Best for | Where services run | Start command |
+|---|---|---|---|
+| Docker Compose (default) | Local development, analytics, and the M1–M4 demo | Compose runs the stack | `./scripts/start-m4.sh` |
+| OrbStack Kubernetes (M5) | Helm/Kubernetes and Kafka → Spark → MinIO demo | M5 core services in Kubernetes; Airflow/Trino/Superset and batch Spark in Compose | `./scripts/start-m5-integrated.sh` |
+
+## Run locally with Docker Compose
 
 Requirements: Apple Silicon Mac, Docker Desktop or OrbStack with Compose, Python 3.9+, and at least 15 GB of free disk space for images and persistent data. The Compose services are pinned for ARM64; Superset and other services have resource limits.
 
@@ -69,10 +78,10 @@ Requirements: Apple Silicon Mac, Docker Desktop or OrbStack with Compose, Python
 git clone https://github.com/omuratgultekin/bankstream-ai-platform.git
 cd bankstream-ai-platform
 cp .env.example .env
-./scripts/start-m3.sh
+./scripts/start-m4.sh
 ```
 
-On the first run, Compose builds and pulls the service images. The M3 startup script starts the M1 foundation and M2 Trino/Airflow services, creates a local Superset secret and admin password in the ignored `.env` file, then provisions the dashboard. Keep `.env` private.
+On the first run, Compose builds and pulls the service images. The M4 startup script starts the M1–M3 dependencies and local ML services. It creates local Superset and MLflow secrets in the ignored `.env` file. Keep `.env` private. Compose is the recommended mode when you want all application services managed through one local runtime.
 
 Open **Superset** at http://localhost:8082 and sign in with `SUPERSET_ADMIN_USERNAME` and `SUPERSET_ADMIN_PASSWORD` from `.env`. The dashboard is **BankStream Transaction Monitoring**.
 
@@ -80,7 +89,7 @@ Start M4 locally with `./scripts/start-m4.sh`; it also starts the M1–M3 depend
 
 Other local endpoints: Airflow http://localhost:8080 · Trino http://localhost:8081 · MinIO console http://localhost:9001. Check health with `./scripts/status.sh`.
 
-After restarting the Mac, open OrbStack and rerun `./scripts/start-m3.sh`; named Docker volumes retain Kafka, PostgreSQL, MinIO, Airflow, and Superset state. Stop only the dashboard with `./scripts/stop-m3.sh`. `docker compose down` stops the full stack and keeps data; `docker compose down -v` also removes its named volumes.
+After restarting the Mac, open Docker Desktop or OrbStack and rerun `./scripts/start-m4.sh`; named Docker volumes retain Kafka, PostgreSQL, MinIO, Airflow, Superset, and MLflow state. Check health with `./scripts/status.sh`. Stop only M4 with `./scripts/stop-m4.sh`; `docker compose down` stops the full stack and keeps data, while `docker compose down -v` also removes its named volumes.
 
 ## Run acceptance checks
 
@@ -101,23 +110,31 @@ python -m pip install pytest
 
 M1’s streaming-only and M2’s lakehouse-only workflows are also available through `./scripts/start.sh`, `./scripts/start-m2.sh`, `./scripts/acceptance.sh`, and `./scripts/m2-acceptance.sh`.
 
-### M5 local Kubernetes slice
+## Run the M5 hybrid mode with OrbStack Kubernetes
 
-Enable Kubernetes in OrbStack Settings, install Helm (`brew install helm`), and start the M4 Compose stack first. The deployment builds the ARM64 model image, exports the current MLflow SQLite database and artifacts into a Kubernetes persistent volume, then starts MLflow and the scoring API as Kubernetes workloads:
+Choose this mode when you want to demonstrate the local Kubernetes deployment. Requirements: OrbStack with Kubernetes enabled, Helm (`brew install helm`), and Docker Compose. Start M5 from a clean Compose-based install or an existing M4 setup:
 
 ```bash
 ./scripts/start-m4.sh
-./scripts/deploy-m5.sh
-./scripts/m5-acceptance.sh
-```
-
-This deploys local scoring/model services and Kafka, and migrates the Iceberg catalog plus MinIO objects into Kubernetes persistent volumes. To start Spark streaming on Kubernetes and connect Compose analytics/orchestration to Kubernetes services, run:
-
-```bash
 ./scripts/start-m5-integrated.sh
 ```
 
-This starts the M4 Compose services, builds the Spark image, runs streaming in a Kubernetes pod, and connects Airflow, Trino, and Superset to Kubernetes PostgreSQL/MinIO. `./scripts/m5-kafka-acceptance.sh` verifies Kubernetes Kafka → Kubernetes Spark → Kubernetes MinIO with 1,000 valid events and 3 malformed records quarantined. Publish M5 events with `./scripts/produce-m5.sh --count 1000` or `make producer-m5`. Run M2/M3 acceptance scripts to verify batch processing and dashboard queries. To return Spark and clients to Compose Kafka/storage, run `./scripts/use-compose-storage.sh`. Kafka and Spark are single-node local workloads without high availability. Kubernetes persistent volumes are retained on Helm uninstall. OrbStack service addresses are local-only; AWS/Azure need environment-specific configuration. Google Colab remains optional.
+The script deploys/upgrades the Kubernetes services and storage, enables the Kubernetes Spark streaming workload, and reconnects Compose analytics/orchestration to Kubernetes PostgreSQL and MinIO. Expected placement:
+
+| Kubernetes (OrbStack) | Docker Compose |
+|---|---|
+| Kafka, Spark streaming, PostgreSQL catalog, MinIO, MLflow, FastAPI scoring | Airflow, Trino, Superset, M4 API, Spark batch jobs |
+
+Publish test events to Kubernetes Kafka with `./scripts/produce-m5.sh --count 1000` (`make producer-m5`). Verify the streaming path and analytics with:
+
+```bash
+./scripts/m5-kafka-acceptance.sh
+./scripts/m2-acceptance.sh
+./scripts/m3-acceptance.sh
+./scripts/m5-acceptance.sh
+```
+
+To return streaming and analytics clients to Compose Kafka/storage, run `./scripts/use-compose-storage.sh`. It scales the Kubernetes Spark consumer to zero, then recreates the Compose clients using Compose endpoints. To restart the M5 mode after a Mac reboot, open OrbStack and rerun `./scripts/start-m5-integrated.sh`. Kafka and Spark are single-node local workloads without high availability. Kubernetes persistent volumes are retained on Helm uninstall. OrbStack service addresses are local-only; AWS/Azure need environment-specific configuration. Google Colab remains optional.
 
 ## Technology and roadmap
 
