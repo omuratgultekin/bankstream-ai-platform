@@ -8,7 +8,9 @@ metadata:
     app.kubernetes.io/component: postgres
 spec:
   type: ClusterIP
-  clusterIP: {{ .Values.postgres.service.clusterIP | quote }}
+  {{- with .Values.postgres.service.clusterIP }}
+  clusterIP: {{ . | quote }}
+  {{- end }}
   selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: postgres}
   ports: [{name: postgres, port: {{ .Values.postgres.service.port }}, targetPort: postgres}]
 ---

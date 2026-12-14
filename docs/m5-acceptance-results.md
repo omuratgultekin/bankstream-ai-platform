@@ -9,6 +9,7 @@
 - Helm: `v4.3.3`
 - Storage class: `local-path`
 - Helm release: `bankstream` in namespace `bankstream`
+- Helm profile: shared generic defaults plus `values-orbstack.yaml`; the deployment script injects the node IPv4 address for Kafka's advertised listener
 - Persistent claims: MLflow 5 GiB, PostgreSQL 1 GiB, MinIO 2 GiB, Kafka 2 GiB; all `Bound`
 
 ## Deployed slice
@@ -30,7 +31,7 @@ Command: `./scripts/m5-acceptance.sh`
 ### Storage and dashboard integration (2026-12-14)
 
 - Kubernetes PostgreSQL catalog: 2 Iceberg tables
-- Kubernetes MinIO: 1,889 Parquet objects at the final M5 acceptance run (includes the M2 batch and isolated Spark acceptance objects)
+- Kubernetes MinIO: 2,287 Parquet objects at the latest M5 acceptance run (includes the M2 batch and isolated Spark acceptance objects)
 - Airflow M2 DAG: passed against Kubernetes storage
 - Trino reconciliation: 1,000 Silver rows, 1,000 unique IDs, 0 invalid amounts; 20 Gold groups and 1,000 Gold transactions
 - Silver deduplication: identical replayed transaction IDs collapse to one row; conflicting payloads remain a hard quality-gate failure. Bronze retains the raw replay records.
@@ -42,7 +43,9 @@ Command: `./scripts/m5-acceptance.sh`
 - `./scripts/m5-kafka-acceptance.sh`: passed through Kubernetes Kafka → Kubernetes Spark → Kubernetes MinIO; 1,000/1,000 unique valid events and exactly 3 malformed events quarantined. The test uses an isolated topic, checkpoint, and object prefix.
 - Fresh-pod checkpoint resume (2026-12-14): passed. The acceptance workflow completed once, then started a new Spark pod against the same Kafka topic and MinIO checkpoint; the final result remained `rows=1000 unique=1000 quarantined_records=3`. This verifies checkpoint reuse across pod recreation after a completed run; it does not simulate killing Spark during an active batch.
 - Mid-batch pod-loss recovery (2026-12-14): `./scripts/m5-spark-crash-acceptance.sh` passed. An isolated Spark job paused inside its first non-empty batch, the test forcibly deleted that Kubernetes Job/pod, then a fresh recovery pod reused the same Kafka topic and MinIO checkpoint. Final MinIO readback was `rows=1000 unique=1000 quarantined_records=3`, with no lost or duplicated records. The continuously running Spark Deployment was not interrupted.
+- Portability configuration check (2026-12-14): generic Helm rendering omitted OrbStack-pinned ClusterIPs; the OrbStack values profile rendered with its expected NodePort and injected IPv4 host; a Kafka LoadBalancer example rendered an external DNS address without a fixed NodePort. These are template checks, not a cloud deployment.
+- `./scripts/start-m5-integrated.sh`: passed end to end after profile separation. The final Compose Airflow/Trino container environments point at the OrbStack PostgreSQL and MinIO service addresses; Kafka and Spark were 1/1 Ready. The M2/M3 acceptance run passed with 1,000 Silver/Gold transactions and all 8 dashboard chart queries.
 
-The Compose services use OrbStack's local Kubernetes node/service networks. This is a local integration for the OrbStack profile, not a portable cloud network configuration; AWS/Azure need environment-specific service endpoints and storage configuration.
+OrbStack network pins are isolated in `infrastructure/kubernetes/bankstream/values-orbstack.yaml`; deployment scripts resolve the current node and service addresses at runtime. The shared Helm values permit dynamic ClusterIPs and configurable external Kafka service types. This is portability groundwork, not a tested cloud deployment: AWS/Azure still need provider-specific service endpoints, object-storage/identity integration, registry images, storage classes, and acceptance runs.
 
 The score is a synthetic demonstration only; it is not a verified fraud finding or a production banking decision. Stateful data PVCs are preserved on Helm uninstall so the local catalog, objects, and MLflow tracking data are not discarded accidentally.

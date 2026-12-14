@@ -1,0 +1,21 @@
+# OrbStack-specific service settings. The Kafka advertised host is injected at
+# deploy time because OrbStack's node address can change between machines.
+postgres:
+  service:
+    clusterIP: 192.168.194.223
+
+minio:
+  service:
+    clusterIP: 192.168.194.222
+
+kafka:
+  service:
+    clusterIP: 192.168.194.224
+    externalType: NodePort
+    externalPort: 30092
+    nodePort: 30092
+
+modelApi:
+  trino:
+    host: host.docker.internal
+    port: 8081

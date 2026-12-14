@@ -10,7 +10,7 @@ modelApi:
   enabled: true
   replicas: 1
   service: {type: ClusterIP, port: 8000}
-  trino: {host: host.docker.internal, port: 8081}
+  trino: {host: trino, port: 8080}
 image: {repository: bankstream-ai-model-api, tag: local, pullPolicy: Never}
 credentials:
   existingSecret: bankstream-storage
@@ -18,17 +18,17 @@ postgres:
   enabled: true
   image: {repository: postgres, tag: 16.6-alpine, pullPolicy: IfNotPresent}
   storage: {size: 1Gi, storageClassName: local-path}
-  service: {clusterIP: 192.168.194.223, port: 5432}
+  service: {port: 5432}
 minio:
   enabled: true
   image: {repository: tobi312/minio, tag: RELEASE.2025-09-07T16-13-09Z, pullPolicy: Never}
   storage: {size: 2Gi, storageClassName: local-path}
-  service: {clusterIP: 192.168.194.222, apiPort: 9000, consolePort: 9001}
+  service: {apiPort: 9000, consolePort: 9001}
 kafka:
   enabled: true
   image: {repository: apache/kafka, tag: 3.9.1, pullPolicy: IfNotPresent}
   storage: {size: 2Gi, storageClassName: local-path}
-  service: {clusterIP: 192.168.194.224, port: 9092, externalPort: 30092, advertisedHost: 192.168.139.2}
+  service: {port: 9092, externalType: ClusterIP, externalPort: 9094, nodePort: null, advertisedHost: localhost}
   nodeId: 1
   numPartitions: 1
 spark:

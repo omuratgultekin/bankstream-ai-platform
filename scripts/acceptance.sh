@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/lib/orbstack.sh
 PYTHON="${PYTHON:-.venv/bin/python}"
 export PYTHONPATH="${PWD}/src${PYTHONPATH:+:${PYTHONPATH}}"
 "$PYTHON" -c 'import boto3, kafka; print("Python acceptance dependencies ready")'
 if [[ "${BANKSTREAM_USE_K8S_KAFKA:-0}" == "1" ]]; then
   [[ "$(kubectl config current-context 2>/dev/null || true)" == "orbstack" ]] || { echo "Kubernetes Kafka mode requires the OrbStack context" >&2; exit 1; }
-  kafka_bootstrap="$(kubectl get node orbstack -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}' | awk '{print $1}')"
+  bankstream_require_orbstack_docker
+  kafka_bootstrap="$(bankstream_orbstack_node_ipv4)"
   kafka_bootstrap+=" :$(kubectl get service bankstream-kafka-external -n bankstream -o jsonpath='{.spec.ports[0].nodePort}')"
   kafka_bootstrap="${kafka_bootstrap// /}"
   run_id="$(date -u +%Y%m%dT%H%M%SZ)"

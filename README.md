@@ -112,18 +112,24 @@ M1’s streaming-only and M2’s lakehouse-only workflows are also available thr
 
 ## Run the M5 hybrid mode with OrbStack Kubernetes
 
-Choose this mode when you want to demonstrate the local Kubernetes deployment. Requirements: OrbStack with Kubernetes enabled, Helm (`brew install helm`), and Docker Compose. Start M5 from a clean Compose-based install or an existing M4 setup:
+Choose this mode when you want to demonstrate the local Kubernetes deployment. Requirements: OrbStack with Kubernetes enabled, Docker context set to `orbstack`, Helm (`brew install helm`), and Docker Compose. Start M5 from a clean Compose-based install or an existing M4 setup:
 
 ```bash
 ./scripts/start-m4.sh
 ./scripts/start-m5-integrated.sh
 ```
 
-The script deploys/upgrades the Kubernetes services and storage, enables the Kubernetes Spark streaming workload, and reconnects Compose analytics/orchestration to Kubernetes PostgreSQL and MinIO. Expected placement:
+The script builds and loads the ARM64 Spark image into OrbStack's image store, deploys/upgrades Kubernetes services and storage, enables Kubernetes Spark streaming, and reconnects Compose analytics/orchestration to Kubernetes PostgreSQL and MinIO. It resolves the node IPv4 address at runtime for Kafka's external listener. Expected placement:
 
 | Kubernetes (OrbStack) | Docker Compose |
 |---|---|
 | Kafka, Spark streaming, PostgreSQL catalog, MinIO, MLflow, FastAPI scoring | Airflow, Trino, Superset, M4 API, Spark batch jobs |
+
+### Environment configuration and cloud preparation
+
+The Helm chart's shared `values.yaml` no longer pins Kubernetes `clusterIP` addresses. Service exposure, Kafka's advertised address, storage classes, image references, credentials Secret name, Spark Kafka/S3 endpoints, and model API's Trino endpoint are chart values. Local network overrides live in [`values-orbstack.yaml`](infrastructure/kubernetes/bankstream/values-orbstack.yaml); the M5 scripts discover the current OrbStack IPv4 address and inject it at deploy time. Compose service endpoints remain configurable through `BANKSTREAM_POSTGRES_HOST`, `BANKSTREAM_S3_ENDPOINT`, and `BANKSTREAM_KAFKA_BOOTSTRAP_SERVERS`, with Compose-network defaults.
+
+This is configuration groundwork, not a cloud deployment. AWS/Azure still need provider-specific storage and identity integration, registered container images, external Kafka endpoint configuration, and cloud acceptance runs. Use a separate values override for those settings; do not apply the OrbStack profile to a cloud cluster.
 
 Publish test events to Kubernetes Kafka with `./scripts/produce-m5.sh --count 1000` (`make producer-m5`). Verify the streaming path and analytics with:
 

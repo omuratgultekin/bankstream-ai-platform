@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/lib/orbstack.sh
+bankstream_require_orbstack_docker
 if [[ -f .env ]]; then
   set -a
   source .env
@@ -17,7 +19,7 @@ if kubectl get deployment bankstream-spark-streaming --namespace bankstream >/de
   kubectl rollout status --namespace bankstream deployment/bankstream-spark-streaming --timeout=300s
 fi
 
-kafka_node="$(kubectl get node orbstack -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}' | awk '{print $1}')"
+kafka_node="$(bankstream_orbstack_node_ipv4)"
 kafka_port="$(kubectl get service bankstream-kafka-external --namespace bankstream -o jsonpath='{.spec.ports[0].nodePort}')"
 kafka_bootstrap="$kafka_node:$kafka_port"
 docker run --rm --network bankstream-ai_default apache/kafka:3.9.1 \
@@ -30,10 +32,11 @@ echo "PASS Kubernetes Kafka broker and transactions topic: $kafka_bootstrap"
 catalog_tables="$(kubectl exec --namespace bankstream statefulset/bankstream-postgres -- psql -U bankstream -d bankstream -Atc "select count(*) from iceberg_tables")"
 [[ "$catalog_tables" -ge 2 ]] || { echo "Expected migrated Iceberg catalog tables; found $catalog_tables" >&2; exit 1; }
 echo "PASS Kubernetes PostgreSQL catalog: $catalog_tables Iceberg tables"
+minio_ip="$(kubectl get service bankstream-minio --namespace bankstream -o jsonpath='{.spec.clusterIP}')"
 parquet_objects="$(docker run --rm --network bankstream-ai_default \
-  -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD \
+  -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD -e K8S_MINIO_ENDPOINT="http://$minio_ip:9000" \
   --entrypoint /bin/sh heyvaldemar/minio-client:2025.8.13 -ec \
-  'mc alias set target http://192.168.194.222:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null && mc find target/bankstream --name "*.parquet" | wc -l')"
+  'mc alias set target "$K8S_MINIO_ENDPOINT" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null && mc find target/bankstream --name "*.parquet" | wc -l')"
 [[ "${parquet_objects//[[:space:]]/}" -gt 0 ]] || { echo "No migrated Parquet objects found in Kubernetes MinIO" >&2; exit 1; }
 echo "PASS Kubernetes MinIO migrated Parquet objects: ${parquet_objects//[[:space:]]/}"
 

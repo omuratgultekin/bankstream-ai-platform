@@ -9,7 +9,9 @@ metadata:
 spec:
   type: ClusterIP
   publishNotReadyAddresses: true
-  clusterIP: {{ .Values.kafka.service.clusterIP | quote }}
+  {{- with .Values.kafka.service.clusterIP }}
+  clusterIP: {{ . | quote }}
+  {{- end }}
   selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: kafka}
   ports:
     - {name: kafka, port: {{ .Values.kafka.service.port }}, targetPort: kafka}
@@ -22,10 +24,15 @@ metadata:
     {{- include "bankstream.labels" . | nindent 4 }}
     app.kubernetes.io/component: kafka
 spec:
-  type: NodePort
+  type: {{ .Values.kafka.service.externalType }}
   selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: kafka}
   ports:
-    - {name: external, port: {{ .Values.kafka.service.externalPort }}, targetPort: external, nodePort: {{ .Values.kafka.service.externalPort }}}
+    - name: external
+      port: {{ .Values.kafka.service.externalPort }}
+      targetPort: external
+      {{- with .Values.kafka.service.nodePort }}
+      nodePort: {{ . }}
+      {{- end }}
 ---
 apiVersion: apps/v1
 kind: StatefulSet

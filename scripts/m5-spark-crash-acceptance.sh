@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/lib/orbstack.sh
+bankstream_require_orbstack_docker
 PYTHON="${PYTHON:-.venv/bin/python}"
 
 [[ "$(kubectl config current-context 2>/dev/null || true)" == "orbstack" ]] || {
@@ -8,7 +10,8 @@ PYTHON="${PYTHON:-.venv/bin/python}"
   exit 1
 }
 kubectl rollout status --namespace bankstream deployment/bankstream-spark-streaming --timeout=300s
-kafka_node="$(kubectl get node orbstack -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}' | awk '{print $1}')"
+bankstream_build_kubernetes_spark_image
+kafka_node="$(bankstream_orbstack_node_ipv4)"
 kafka_port="$(kubectl get service bankstream-kafka-external --namespace bankstream -o jsonpath='{.spec.ports[0].nodePort}')"
 run_id="$(date -u +%Y%m%d-%H%M%S)"
 topic="bankstream_spark_crash_${run_id//-/_}"

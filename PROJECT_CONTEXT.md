@@ -11,7 +11,7 @@
 - M2 Silver removes identical Kafka replays by `transaction_id` while rejecting conflicting payloads; Bronze remains append-only for auditability.
 - M3 Superset on the optional Compose profile is connected to Trino and provisions two datasets, eight charts, and the `BankStream Transaction Monitoring` dashboard; all eight chart queries and combined M2/M3 acceptance checks passed. Results are in `docs/m3-acceptance-results.md`.
 - M4 trains a leakage-checked LogisticRegression pipeline from Silver using chronological 60/20/20 partitions, logs model/metrics/artifacts to local MLflow, and serves scores through FastAPI. Acceptance evidence and synthetic-label caveats are in `docs/m4-acceptance-results.md`.
-- M5 local integration: Helm deploys single-node Kafka, Spark streaming, MLflow, FastAPI, PostgreSQL Iceberg catalog, and MinIO on OrbStack Kubernetes with persistent volumes. Airflow batch, Trino, Superset, and M4 API remain on Compose and connect to Kubernetes services. Publish events with `./scripts/produce-m5.sh`; the M2 batch, all eight Superset chart queries, and Kubernetes Spark acceptance passed. The Spark acceptance now re-runs a separate pod with the same MinIO checkpoint and verifies no duplicate bronze/quarantine records. Start with `./scripts/start-m5-integrated.sh`; run `./scripts/use-compose-storage.sh` to revert Spark and clients to Compose services. See `docs/m5-acceptance-results.md`.
+- M5 local integration: Helm deploys single-node Kafka, Spark streaming, MLflow, FastAPI, PostgreSQL Iceberg catalog, and MinIO on OrbStack Kubernetes with persistent volumes. Airflow batch, Trino, Superset, and M4 API remain on Compose and connect to Kubernetes services. The shared chart values no longer pin ClusterIPs; OrbStack-only network settings are in `values-orbstack.yaml`, and scripts inject the node IPv4 address. M5 scripts require the OrbStack Docker context and build/load the ARM64 Spark image explicitly into its image store. Compose endpoints are configurable through `BANKSTREAM_*` variables. M2/M3 and Spark recovery acceptance passed. Start with `./scripts/start-m5-integrated.sh`; run `./scripts/use-compose-storage.sh` to revert Spark and clients to Compose services. Cloud deployment is not implemented; it still needs provider storage/identity, image registry, networking, and acceptance work. See `docs/m5-acceptance-results.md`.
 - Google Colab remains optional for heavier or exploratory ML training. Local M4 does not need Colab or a GPU. AWS and Azure remain later deployment phases.
 
 ## 1. Background and portfolio integrity
@@ -29,7 +29,7 @@ The inspiration is an architecture proposal prepared in response to an RFP for a
 
 1. **First:** macOS Apple Silicon (previously discussed M1 Max), Docker Compose. Actual Docker installation, RAM, disk space, and ARM64 image compatibility must be checked before starting.
 2. **Optional:** Google Colab for heavier model training or GPUs. User has a Google AI/One subscription; Colab compute-unit entitlement and any claimed credits are **unverified**. GPU is unnecessary for initial scikit-learn models.
-3. **Then:** Continue the local OrbStack Kubernetes/Helm migration with Kafka and Spark compute; optionally KServe if justified.
+3. **Now:** Finish cloud-portability preparation by separating local Helm overrides, storage/network endpoints, container image references, and secret configuration; keep Colab optional.
 4. **Later:** AWS EKS/S3 and Azure AKS/Blob or ADLS Gen2; prepare reusable Terraform/Helm configuration. Cloud costs and clean-up must be controlled.
 
 ## 4. Target logical architecture
@@ -89,7 +89,7 @@ Do **not** add Hive, Drill, Delta, Feast, Kubeflow, KServe, and other components
 
 ### M5 — Kubernetes and multi-cloud
 - **Local streaming, serving, and storage integration implemented and acceptance-tested:** OrbStack Kubernetes + Helm runs single-node Kafka, Spark streaming, MLflow, FastAPI, PostgreSQL Iceberg catalog, and MinIO with PVCs. Kubernetes Spark streams records from Kubernetes Kafka to Kubernetes MinIO and quarantines malformed records. M2 Silver/Gold reconciliation and all 8 Superset chart queries passed against Kubernetes storage. Fresh-pod checkpoint reuse and controlled mid-batch pod deletion both recovered with 1,000 unique Bronze rows and exactly 3 quarantine records; the always-on Spark Deployment was not interrupted. See `docs/m5-acceptance-results.md`.
-- **Still on Compose:** Airflow orchestration, Trino, Superset, M4 scoring API, and Spark batch transformations launched by Airflow. Assess whether remaining analytics services benefit from Kubernetes. AWS/Azure deployment remains later; OrbStack service IPs are local-only.
+- **Still on Compose:** Airflow orchestration, Trino, Superset, M4 scoring API, and Spark batch transformations launched by Airflow. Assess whether remaining analytics services benefit from Kubernetes. Cloud portability groundwork has begun through Helm values and local/cloud configuration boundaries; AWS/Azure deployment remains later and needs provider-specific storage, identity, registry, networking, and acceptance work.
 - AWS EKS/S3, then Azure AKS/Blob/ADLS; Terraform modules remain later work.
 - Cost controls, teardown instructions, CI/CD, portability checks.
 
@@ -137,4 +137,4 @@ M1–M4 are complete and acceptance-tested locally. M5 runs single-node Kafka, S
 
 **Suggested next-chat instruction:**
 
-> Continue BankStream AI from the repository `PROJECT_CONTEXT.md`. M1–M4 are implemented and acceptance-tested. M5 runs single-node Kafka, Spark streaming, MLflow, FastAPI, PostgreSQL, and MinIO on OrbStack Kubernetes; Compose Airflow, Trino, Superset, and Spark batch integrate with Kubernetes services. Continue with Kubernetes Spark operational resilience and cloud portability. Keep synthetic-label limitations explicit; Google Colab is optional, and AWS/Azure remain later deployment phases.
+> Continue BankStream AI from the repository `PROJECT_CONTEXT.md`. M1–M4 are implemented and acceptance-tested. M5 runs single-node Kafka, Spark streaming, MLflow, FastAPI, PostgreSQL, and MinIO on OrbStack Kubernetes; Compose Airflow, Trino, Superset, and Spark batch integrate with Kubernetes services. Spark checkpoint recovery, including controlled mid-batch pod loss, is acceptance-tested. Continue cloud portability groundwork from the configurable Helm values and keep OrbStack overrides separate; do not claim AWS/Azure deployment until provider integrations and acceptance checks exist. Keep synthetic-label limitations explicit; Google Colab is optional.
