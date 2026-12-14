@@ -31,6 +31,19 @@ kafka:
   service: {clusterIP: 192.168.194.224, port: 9092, externalPort: 30092, advertisedHost: 192.168.139.2}
   nodeId: 1
   numPartitions: 1
+spark:
+  enabled: false
+  image: {repository: bankstream-ai-spark, tag: local, pullPolicy: Never}
+  replicas: 1
+  kafkaBootstrapServers: bankstream-kafka:9092
+  topic: transactions
+  s3Endpoint: http://bankstream-minio:9000
+  bronzePath: s3a://bankstream/bronze/transactions-v2/
+  quarantinePath: s3a://bankstream/quarantine/malformed-v2
+  checkpointRoot: s3a://bankstream/checkpoints/transactions-v2
+  resources:
+    requests: {cpu: 500m, memory: 1Gi}
+    limits: {cpu: "2", memory: 2Gi}
 resources:
   mlflow:
     requests: {cpu: 100m, memory: 512Mi}

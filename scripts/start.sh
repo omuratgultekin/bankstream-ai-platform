@@ -37,7 +37,13 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 printf '\n'
-docker compose --profile jobs up -d --build spark
+if [[ "$(kubectl config current-context 2>/dev/null || true)" == "orbstack" ]] \
+  && kubectl get deployment bankstream-spark-streaming --namespace bankstream >/dev/null 2>&1 \
+  && [[ "$(kubectl get deployment bankstream-spark-streaming --namespace bankstream -o jsonpath='{.spec.replicas}')" != "0" ]]; then
+  echo "M5 Kubernetes Spark is active; leaving the Compose Spark consumer stopped."
+else
+  docker compose --profile jobs up -d --build spark
+  echo "First Compose Spark start may take a few minutes to download its connector dependencies."
+fi
 
 echo "BankStream M1 is starting. Check service state with ./scripts/status.sh."
-echo "First Spark start may take a few minutes to download its Kafka/S3 connector dependencies."

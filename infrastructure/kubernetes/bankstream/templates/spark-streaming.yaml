@@ -1,0 +1,72 @@
+{{- if .Values.spark.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-spark-streaming
+  labels:
+    {{- include "bankstream.labels" . | nindent 4 }}
+    app.kubernetes.io/component: spark-streaming
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: spark-streaming}
+  ports:
+    - {name: ui, port: 4040, targetPort: ui}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-spark-streaming
+  labels:
+    {{- include "bankstream.labels" . | nindent 4 }}
+    app.kubernetes.io/component: spark-streaming
+spec:
+  replicas: {{ .Values.spark.replicas }}
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: spark-streaming}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: spark-streaming}
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: spark-streaming
+          image: "{{ .Values.spark.image.repository }}:{{ .Values.spark.image.tag }}"
+          imagePullPolicy: {{ .Values.spark.image.pullPolicy }}
+          command: ["/opt/spark/bin/spark-submit"]
+          args:
+            - --master
+            - local[2]
+            - --conf
+            - spark.jars.ivySettings=/app/spark/ivysettings.xml
+            - --conf
+            - spark.jars.ivy=/opt/spark/.ivy2
+            - --packages
+            - org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5,org.apache.hadoop:hadoop-aws:3.3.4
+            - /app/spark/stream_to_minio.py
+          env:
+            - {name: KAFKA_BOOTSTRAP_SERVERS, value: {{ .Values.spark.kafkaBootstrapServers | quote }}}
+            - {name: KAFKA_TOPIC, value: {{ .Values.spark.topic | quote }}}
+            - {name: S3_ENDPOINT, value: {{ .Values.spark.s3Endpoint | quote }}}
+            - {name: BANKSTREAM_BRONZE_PATH, value: {{ .Values.spark.bronzePath | quote }}}
+            - {name: BANKSTREAM_QUARANTINE_PATH, value: {{ .Values.spark.quarantinePath | quote }}}
+            - {name: BANKSTREAM_STREAM_CHECKPOINT, value: {{ .Values.spark.checkpointRoot | quote }}}
+            - name: MINIO_ROOT_USER
+              valueFrom: {secretKeyRef: {name: {{ .Values.credentials.existingSecret }}, key: minio-root-user}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ .Values.credentials.existingSecret }}, key: minio-root-password}}
+          ports:
+            - {name: ui, containerPort: 4040}
+          readinessProbe:
+            httpGet: {path: /, port: ui}
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 18
+          livenessProbe:
+            httpGet: {path: /, port: ui}
+            initialDelaySeconds: 90
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources: {{- toYaml .Values.spark.resources | nindent 12 }}
+{{- end }}

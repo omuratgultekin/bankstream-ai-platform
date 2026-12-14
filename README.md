@@ -1,6 +1,6 @@
 # BankStream AI
 
-**A local, end-to-end streaming and lakehouse portfolio project for transaction analytics.** It connects synthetic event generation, Kafka, Spark, MinIO, Iceberg, Trino, Airflow, and Superset with Docker Compose on Apple Silicon.
+**A local, end-to-end streaming and lakehouse portfolio project for transaction analytics.** It connects synthetic event generation, Kafka, Spark, MinIO, Iceberg, Trino, Airflow, and Superset with Docker Compose and OrbStack Kubernetes on Apple Silicon.
 
 > This is an independent portfolio implementation using deterministic synthetic data. It is not a production banking system. Scenario flags are not verified fraud, and no bank deployment or fraud reduction is claimed.
 
@@ -10,7 +10,7 @@
 
 The diagram is a static, colourful SVG so GitHub displays it directly without waiting for Mermaid rendering. Editable Mermaid source: [`docs/architecture.mmd`](docs/architecture.mmd). [Architecture notes](docs/architecture.md).
 
-**Data path:** the event generator publishes transactions to Kafka. Spark writes valid stream events to MinIO Bronze. Airflow schedules a separate Spark batch job that builds Iceberg Silver and Gold tables; PostgreSQL stores the Iceberg catalog metadata. Trino reads those tables for Superset and for M4 model training. MLflow tracks the model run and stores its artifacts; FastAPI loads the trained model and serves local scores. In M5, Kafka, PostgreSQL, MinIO, MLflow, and FastAPI run on local Kubernetes; Spark, Airflow, Trino, and Superset stay on Compose and connect to those services. Google Colab is optional, and AWS/Azure are later phases.
+**Data path:** the event generator publishes transactions to Kafka. Kubernetes Spark writes valid stream events to Kubernetes MinIO Bronze. Airflow schedules a separate Spark batch job that builds Iceberg Silver and Gold tables; PostgreSQL stores the Iceberg catalog metadata. Trino reads those tables for Superset and for M4 model training. MLflow tracks the model run and stores its artifacts; FastAPI loads the trained model and serves local scores. In M5, Kafka, streaming Spark, PostgreSQL, MinIO, MLflow, and FastAPI run on local Kubernetes; Airflow, Trino, Superset, and the batch job stay on Compose. Google Colab is optional, and AWS/Azure are later phases.
 
 ## What works today
 
@@ -20,7 +20,7 @@ The diagram is a static, colourful SVG so GitHub displays it directly without wa
 | **M2 · Lakehouse and orchestration** | Airflow runs Spark batch transformations and quality gates; Silver and Gold are Iceberg tables in MinIO, catalogued in PostgreSQL and queried with Trino. Identical replayed transaction IDs are deduplicated in Silver; conflicting payloads fail the quality gate. |
 | **M3 · Analytics** | Superset connects to Trino and provisions two datasets and an eight-chart transaction monitoring dashboard. |
 | **M4 · Local ML baseline** | Silver → chronological 60/20/20 evaluation → leakage-checked scikit-learn pipeline → MLflow tracking/artifacts → FastAPI scoring. |
-| **M5 · Local Kubernetes foundation** | Helm deploys single-node Kafka, MLflow, FastAPI scoring, PostgreSQL, and MinIO on OrbStack Kubernetes with persistent volumes. Compose Spark compute, Airflow, Trino, and Superset connect to Kubernetes Kafka/storage. |
+| **M5 · Local Kubernetes foundation** | Helm deploys single-node Kafka, Spark streaming, MLflow, FastAPI scoring, PostgreSQL, and MinIO on OrbStack Kubernetes. Airflow, Trino, Superset, and Spark batch jobs remain on Compose. |
 
 ## Services and connections
 
@@ -28,7 +28,7 @@ The diagram is a static, colourful SVG so GitHub displays it directly without wa
 |---|---|---|---|
 | Python generator | Creates deterministic synthetic transactions | Compose Kafka by default; M5 Kubernetes Kafka with `make producer-m5` | `make producer` uses `localhost:29092`; M5 uses the OrbStack NodePort |
 | Kafka | Buffers the `transactions` event stream | Spark consumer | `localhost:29092` (host), `kafka:9092` (Compose network) |
-| Spark Structured Streaming | Validates events and writes Bronze Parquet/checkpoints | Kafka, MinIO S3 API | Compose job; no browser UI |
+| Spark Structured Streaming | Validates events and writes Bronze Parquet/checkpoints | Kafka, MinIO S3 API | Kubernetes pod in M5; Compose job for fallback |
 | MinIO | Stores Bronze, Silver, Gold, checkpoints, and Iceberg data files | Spark, Airflow, Trino | [Console](http://localhost:9001) · S3 API `localhost:9000` |
 | Airflow | Schedules batch transformations and quality gates | Spark job, MinIO, PostgreSQL catalog | [UI](http://localhost:8080) |
 | PostgreSQL | Stores Iceberg JDBC catalog metadata | Spark/Iceberg, Trino | `localhost:5432` |
@@ -39,7 +39,7 @@ The diagram is a static, colourful SVG so GitHub displays it directly without wa
 | BankStream local console | Data engineering, transaction analytics, scenario review, and model metrics | Trino Silver, FastAPI model | [Dashboard](http://localhost:8000/) |
 | FastAPI model API | Scores one transaction with the selected model | MLflow model artifacts | [API docs](http://localhost:8000/docs) · `POST /score` |
 
-Ports published on `127.0.0.1` are local to this Mac. Kafka and MinIO use Docker’s published host ports. Inside Compose, services reach one another by service name (for example, `trino:8080` and `minio:9000`). Spark has no Compose health check; check its container state and logs with `./scripts/status.sh` and `docker compose logs spark`.
+Ports published on `127.0.0.1` are local to this Mac. Kafka and MinIO use Docker’s published host ports in Compose mode. Inside Compose, services reach one another by service name (for example, `trino:8080` and `minio:9000`). In M5, check Spark with `kubectl rollout status deployment/bankstream-spark-streaming -n bankstream` and `kubectl logs deployment/bankstream-spark-streaming -n bankstream`.
 
 ## Visual previews
 
@@ -111,19 +111,19 @@ Enable Kubernetes in OrbStack Settings, install Helm (`brew install helm`), and 
 ./scripts/m5-acceptance.sh
 ```
 
-This deploys local scoring/model services and Kafka, and migrates the Iceberg catalog plus MinIO objects into Kubernetes persistent volumes. To reconnect Compose Spark, analytics, and orchestration to those Kubernetes services, run:
+This deploys local scoring/model services and Kafka, and migrates the Iceberg catalog plus MinIO objects into Kubernetes persistent volumes. To start Spark streaming on Kubernetes and connect Compose analytics/orchestration to Kubernetes services, run:
 
 ```bash
 ./scripts/start-m5-integrated.sh
 ```
 
-This starts the M4 Compose services, then configures Spark, Airflow, Trino, Superset, and the M4 model API to use Kubernetes Kafka, PostgreSQL, and MinIO. `./scripts/m5-kafka-acceptance.sh` verifies 1,000 valid events plus malformed-record quarantine across the Kubernetes/Compose boundary. Run the M2/M3 acceptance scripts to verify batch processing and dashboard queries. To return Compose services to Compose Kafka/storage, run `./scripts/use-compose-storage.sh`. Kafka is a single-node local portfolio broker without high availability. Kubernetes persistent volumes are retained on Helm uninstall. These service addresses use OrbStack's local cluster network; AWS/Azure require later environment-specific configuration. Google Colab remains optional.
+This starts the M4 Compose services, builds the Spark image, runs streaming in a Kubernetes pod, and connects Airflow, Trino, and Superset to Kubernetes PostgreSQL/MinIO. `./scripts/m5-kafka-acceptance.sh` verifies Kubernetes Kafka → Kubernetes Spark → Kubernetes MinIO with 1,000 valid events and 3 malformed records quarantined. Publish M5 events with `./scripts/produce-m5.sh --count 1000` or `make producer-m5`. Run M2/M3 acceptance scripts to verify batch processing and dashboard queries. To return Spark and clients to Compose Kafka/storage, run `./scripts/use-compose-storage.sh`. Kafka and Spark are single-node local workloads without high availability. Kubernetes persistent volumes are retained on Helm uninstall. OrbStack service addresses are local-only; AWS/Azure need environment-specific configuration. Google Colab remains optional.
 
 ## Technology and roadmap
 
-**Implemented locally:** Python · Apache Kafka · Apache Spark / PySpark · MinIO · Apache Iceberg · PostgreSQL · Apache Airflow · Trino · Apache Superset · Docker Compose.
+**Implemented locally:** Python · Apache Kafka · Apache Spark / PySpark · Kubernetes / Helm · MinIO · Apache Iceberg · PostgreSQL · Apache Airflow · Trino · Apache Superset · Docker Compose.
 
-Google Colab remains optional for later or heavier ML training; the current scikit-learn baseline runs locally and needs no GPU. The M5 local Kubernetes scoring slice is implemented; AWS and Azure are reserved for later deployment phases. See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for design decisions, milestone gates, and handoff notes.
+Google Colab remains optional for later or heavier ML training; the current scikit-learn baseline runs locally and needs no GPU. M5 local Kubernetes streaming, storage, tracking, and scoring are implemented; AWS and Azure are reserved for later deployment phases. See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for design decisions, milestone gates, and handoff notes.
 
 ## Image provenance note
 

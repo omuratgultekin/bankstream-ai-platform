@@ -13,6 +13,9 @@ kubectl wait --namespace bankstream --for=condition=Ready pod -l app.kubernetes.
 kubectl wait --namespace bankstream --for=condition=Ready pod -l app.kubernetes.io/component=postgres --timeout=180s
 kubectl wait --namespace bankstream --for=condition=Ready pod -l app.kubernetes.io/component=minio --timeout=180s
 kubectl wait --namespace bankstream --for=condition=Ready pod -l app.kubernetes.io/component=kafka --timeout=240s
+if kubectl get deployment bankstream-spark-streaming --namespace bankstream >/dev/null 2>&1; then
+  kubectl rollout status --namespace bankstream deployment/bankstream-spark-streaming --timeout=300s
+fi
 
 kafka_node="$(kubectl get node orbstack -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}' | awk '{print $1}')"
 kafka_port="$(kubectl get service bankstream-kafka-external --namespace bankstream -o jsonpath='{.spec.ports[0].nodePort}')"

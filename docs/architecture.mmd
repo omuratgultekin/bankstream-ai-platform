@@ -15,6 +15,10 @@ flowchart TB
   TRAIN --> MLFLOW["M4 · MLflow tracking"]
   MLFLOW --> API["M4 · FastAPI scoring"]
   COLAB["Optional · Google Colab"] -. optional training .-> TRAIN
-  K8S["M5 · OrbStack Kubernetes + Helm: MLflow + FastAPI"]
-  API --> K8S
+  K8S["M5 · OrbStack Kubernetes + Helm"]
+  KAFKA --> K8S_SPARK["Spark Structured Streaming"]
+  K8S_SPARK --> K8S_BRONZE["Kubernetes MinIO Bronze"]
+  K8S --> K8S_SPARK
+  K8S --> K8S_BRONZE
+  K8S --> API
   K8S -. later cloud deployment .-> CLOUD["AWS EKS / Azure AKS"]

@@ -68,6 +68,7 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set_MINIO_ROOT_PASSWORD_in_.env}
   spark:
     build: {context: ., dockerfile: spark/Dockerfile}
+    image: bankstream-ai-spark:local
     platform: linux/arm64
     restart: unless-stopped
     profiles: ["jobs"]
@@ -83,9 +84,7 @@ services:
       S3_ENDPOINT: ${BANKSTREAM_S3_ENDPOINT:-http://minio:9000}
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set_MINIO_ROOT_USER_in_.env}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set_MINIO_ROOT_PASSWORD_in_.env}
-    volumes:
-      - spark-ivy-cache:/root/.ivy2
-    command: ["/opt/spark/bin/spark-submit", "--master", "local[2]", "--conf", "spark.jars.ivySettings=/app/spark/ivysettings.xml", "--packages", "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5,org.apache.hadoop:hadoop-aws:3.3.4", "/app/spark/stream_to_minio.py"]
+    command: ["/opt/spark/bin/spark-submit", "--master", "local[2]", "--conf", "spark.jars.ivySettings=/app/spark/ivysettings.xml", "--conf", "spark.jars.ivy=/opt/spark/.ivy2", "--packages", "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5,org.apache.hadoop:hadoop-aws:3.3.4", "/app/spark/stream_to_minio.py"]
   airflow:
     build: {context: ., dockerfile: airflow/Dockerfile}
     platform: linux/arm64
@@ -257,6 +256,3 @@ volumes:
   airflow-data:
   superset-home:
   mlflow-data:
-  spark-ivy-cache:
-    external: true
-    name: bankstream-ai_spark-ivy-cache
