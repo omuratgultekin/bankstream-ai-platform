@@ -36,6 +36,7 @@ The diagram is a static, colourful SVG so GitHub displays it directly without wa
 | Superset | Transaction monitoring dashboards | Trino SQL | [Dashboard](http://localhost:8082) |
 | M4 trainer | Reads Silver, trains/evaluates the baseline | Trino, MLflow | Run with `./scripts/train-m4.sh`; no long-running UI |
 | MLflow | Tracks experiments, metrics, and saved model artifacts | M4 trainer, FastAPI | [Tracking UI](http://127.0.0.1:5000) |
+| BankStream local console | Data engineering, transaction analytics, scenario review, and model metrics | Trino Silver, FastAPI model | [Dashboard](http://localhost:8000/) |
 | FastAPI model API | Scores one transaction with the selected model | MLflow model artifacts | [API docs](http://localhost:8000/docs) · `POST /score` |
 
 Ports published on `127.0.0.1` are local to this Mac. Kafka and MinIO use Docker’s published host ports. Inside Compose, services reach one another by service name (for example, `trino:8080` and `minio:9000`). Spark has no Compose health check; check its container state and logs with `./scripts/status.sh` and `docker compose logs spark`.
@@ -75,7 +76,7 @@ On the first run, Compose builds and pulls the service images. The M3 startup sc
 
 Open **Superset** at http://localhost:8082 and sign in with `SUPERSET_ADMIN_USERNAME` and `SUPERSET_ADMIN_PASSWORD` from `.env`. The dashboard is **BankStream Transaction Monitoring**.
 
-Start M4 locally with `./scripts/start-m4.sh`; it also starts the M1–M3 dependencies. The MLflow UI is at http://127.0.0.1:5000 and the FastAPI docs/scoring endpoint are at http://localhost:8000/docs. Run `./scripts/train-m4.sh` to train a new run from Silver. Stop only M4 with `./scripts/stop-m4.sh`; the model and run history stay in the `mlflow-data` volume.
+Start M4 locally with `./scripts/start-m4.sh`; it also starts the M1–M3 dependencies. Open the integrated local console at http://localhost:8000/, MLflow at http://127.0.0.1:5000, and the FastAPI docs at http://localhost:8000/docs. The console has Overview, Data Engineering, Fraud Monitoring, and Model Lab screens. Run `./scripts/train-m4.sh` to train a new run from Silver. Stop only M4 with `./scripts/stop-m4.sh`; the model and run history stay in the `mlflow-data` volume.
 
 Other local endpoints: Airflow http://localhost:8080 · Trino http://localhost:8081 · MinIO console http://localhost:9001. Check health with `./scripts/status.sh`.
 

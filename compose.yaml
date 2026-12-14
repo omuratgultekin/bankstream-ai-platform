@@ -232,6 +232,8 @@ services:
     environment:
       MLFLOW_TRACKING_URI: http://mlflow:5000
       M4_MODEL_MANIFEST: /mlflow/active/manifest.json
+      TRINO_HOST: trino
+      TRINO_PORT: "8080"
     ports: ["127.0.0.1:8000:8000"]
     volumes: ["mlflow-data:/mlflow:ro"]
     command: ["uvicorn", "bankstream_ml.api:app", "--host", "0.0.0.0", "--port", "8000"]

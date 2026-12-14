@@ -9,11 +9,18 @@ from typing import Literal
 import mlflow
 import mlflow.sklearn
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from trino.dbapi import connect
 
 MANIFEST_PATH = Path(os.getenv("M4_MODEL_MANIFEST", "/mlflow/active/manifest.json"))
 TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
+STATIC_DIR = Path(__file__).parent / "static"
+TRINO_HOST = os.getenv("TRINO_HOST", "trino")
+TRINO_PORT = int(os.getenv("TRINO_PORT", "8080"))
+TRINO_USER = os.getenv("TRINO_USER", "bankstream-dashboard")
 app = FastAPI(
     title="BankStream Synthetic Transaction Scoring API",
     version="1.0.0",
@@ -22,6 +29,37 @@ app = FastAPI(
         "fraud findings, financial advice, or a production banking decision."
     ),
 )
+app.mount("/assets", StaticFiles(directory=STATIC_DIR), name="dashboard-assets")
+
+
+def query_silver(sql: str) -> list[dict]:
+    """Run a read-only dashboard query against the curated Iceberg Silver table."""
+    connection = None
+    try:
+        connection = connect(
+            host=TRINO_HOST,
+            port=TRINO_PORT,
+            user=TRINO_USER,
+            catalog="iceberg",
+            schema="silver",
+        )
+        cursor = connection.cursor()
+        cursor.execute(sql)
+        columns = [column[0] for column in cursor.description]
+        return [dict(zip(columns, row, strict=True)) for row in cursor.fetchall()]
+    except Exception as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Curated analytics are unavailable. Check Trino and the Silver table.",
+        ) from error
+    finally:
+        if connection is not None:
+            connection.close()
+
+
+@app.get("/", include_in_schema=False)
+def dashboard() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 class TransactionRequest(BaseModel):
@@ -66,6 +104,65 @@ def model_info() -> dict:
     if not hasattr(app.state, "manifest"):
         raise HTTPException(status_code=503, detail="Model is not loaded")
     return app.state.manifest
+
+
+@app.get("/dashboard/summary")
+def dashboard_summary() -> dict:
+    """Return transaction totals and simple quality checks for the demo UI."""
+    rows = query_silver(
+        "SELECT count(*) AS transaction_count, "
+        "count(DISTINCT transaction_id) AS unique_transaction_count, "
+        "count(DISTINCT currency) AS currency_count, "
+        "coalesce(sum(CASE WHEN is_suspicious THEN 1 ELSE 0 END), 0) AS scenario_flag_count, "
+        "coalesce(sum(CASE WHEN amount IS NULL OR amount < 0 THEN 1 ELSE 0 END), 0) AS invalid_amount_count, "
+        "coalesce(sum(CASE WHEN transaction_id IS NULL THEN 1 ELSE 0 END), 0) AS missing_id_count, "
+        "coalesce(sum(CASE WHEN event_time IS NULL OR currency IS NULL OR country IS NULL "
+        "OR merchant_category IS NULL OR is_suspicious IS NULL THEN 1 ELSE 0 END), 0) "
+        "AS missing_dimension_count, "
+        "max(event_time) AS latest_event_time "
+        "FROM iceberg.silver.transactions"
+    )
+    return rows[0]
+
+
+@app.get("/dashboard/analytics")
+def dashboard_analytics() -> dict:
+    """Return small aggregate series for the data-engineering overview charts."""
+    return {
+        "daily": query_silver(
+            "SELECT CAST(event_time AS date) AS event_date, count(*) AS transaction_count, "
+            "coalesce(sum(CASE WHEN is_suspicious THEN 1 ELSE 0 END), 0) AS scenario_flag_count "
+            "FROM iceberg.silver.transactions GROUP BY CAST(event_time AS date) ORDER BY event_date"
+        ),
+        "countries": query_silver(
+            "SELECT country, count(*) AS transaction_count FROM iceberg.silver.transactions "
+            "GROUP BY country ORDER BY transaction_count DESC"
+        ),
+        "categories": query_silver(
+            "SELECT merchant_category, count(*) AS transaction_count "
+            "FROM iceberg.silver.transactions GROUP BY merchant_category "
+            "ORDER BY transaction_count DESC"
+        ),
+        "currencies": query_silver(
+            "SELECT currency, count(*) AS transaction_count, sum(amount) AS total_amount "
+            "FROM iceberg.silver.transactions GROUP BY currency ORDER BY currency"
+        ),
+    }
+
+
+@app.get("/dashboard/transactions")
+def dashboard_transactions(
+    limit: int = Query(default=60, ge=1, le=200),
+    scenario_flagged: bool = False,
+) -> dict:
+    """List recent demo transactions, optionally limited to generator scenario flags."""
+    flagged_filter = "WHERE is_suspicious = true " if scenario_flagged else ""
+    rows = query_silver(
+        "SELECT transaction_id, event_time, amount, currency, merchant_category, country, "
+        "scenario, is_suspicious FROM iceberg.silver.transactions "
+        f"{flagged_filter}ORDER BY event_time DESC, transaction_id LIMIT {limit}"
+    )
+    return {"items": rows, "count": len(rows)}
 
 
 @app.post("/score", response_model=ScoreResponse)

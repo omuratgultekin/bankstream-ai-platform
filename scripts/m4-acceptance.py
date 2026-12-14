@@ -41,8 +41,41 @@ def require(ok: bool, message: str) -> None:
 with urllib.request.urlopen(MLFLOW + "/health", timeout=5) as response:
     require(response.status == 200, "MLflow tracking server healthy")
 
+status, dashboard_html, _ = request("/")
+require(status == 200 and "Risk & data overview" in dashboard_html,
+        "integrated local dashboard is served")
+for asset in ("/assets/app.css", "/assets/app.js"):
+    asset_status, asset_body, _ = request(asset)
+    require(asset_status == 200 and len(asset_body) > 100,
+            f"dashboard asset is served: {asset.rsplit('/', 1)[-1]}")
+
 status, health, _ = request("/health")
 require(status == 200 and health.get("status") == "ok", "model API healthy")
+status, summary, _ = request("/dashboard/summary")
+require(status == 200 and summary["transaction_count"] == 1000,
+        "dashboard summary reads 1,000 Silver rows")
+require(summary["unique_transaction_count"] == 1000,
+        "dashboard summary reports unique transaction IDs")
+require(summary["scenario_flag_count"] == 75,
+        "dashboard summary reports synthetic scenario flags")
+require(summary["invalid_amount_count"] == 0 and summary["missing_id_count"] == 0
+        and summary["missing_dimension_count"] == 0,
+        "dashboard Silver quality checks pass")
+
+status, analytics, _ = request("/dashboard/analytics")
+require(status == 200, "dashboard analytics aggregates available")
+for group, key in (("countries", "transaction_count"), ("categories", "transaction_count"),
+                   ("currencies", "transaction_count")):
+    require(sum(int(row[key]) for row in analytics[group]) == 1000,
+            f"dashboard {group} aggregates reconcile to Silver")
+status, recent, _ = request("/dashboard/transactions?limit=5")
+require(status == 200 and recent["count"] == 5 and len(recent["items"]) == 5,
+        "dashboard transaction list honors the requested limit")
+status, flagged, _ = request("/dashboard/transactions?limit=100&scenario_flagged=true")
+require(status == 200 and flagged["count"] == 75
+        and all(row["is_suspicious"] for row in flagged["items"]),
+        "fraud monitor lists only generator-flagged synthetic rows")
+
 status, info, _ = request("/model-info")
 require(status == 200, "model manifest available")
 require(info["model_family"] == "LogisticRegression", "baseline model loaded")
