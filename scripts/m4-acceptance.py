@@ -44,10 +44,12 @@ with urllib.request.urlopen(MLFLOW + "/health", timeout=5) as response:
 status, dashboard_html, _ = request("/")
 require(status == 200 and "Risk & data overview" in dashboard_html,
         "integrated local dashboard is served")
-for asset in ("/assets/app.css", "/assets/app.js"):
+for asset in ("/assets/app.css", "/assets/interactions.css", "/assets/app.js"):
     asset_status, asset_body, _ = request(asset)
     require(asset_status == 200 and len(asset_body) > 100,
             f"dashboard asset is served: {asset.rsplit('/', 1)[-1]}")
+require("transaction-search" in dashboard_html and "transaction-dialog" in dashboard_html,
+        "transaction search and detail dialog are present")
 
 status, health, _ = request("/health")
 require(status == 200 and health.get("status") == "ok", "model API healthy")

@@ -1,5 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
-const state = { summary: null, transactions: [], flagged: [], analytics: null, model: null, api: false };
+const state = { summary: null, transactions: [], dataRows: [], flagged: [], analytics: null, model: null, currentDetail: null, api: false };
 const viewTitles = { overview: 'Overview', data: 'Data engineering', fraud: 'Fraud monitoring', model: 'Model lab' };
 
 function escapeHtml(value) {
@@ -96,15 +96,43 @@ function scenarioTag(flagged) {
 }
 function transactionRows(rows, target, options = {}) {
   const host = $(target);
-  if (!rows?.length) { host.innerHTML = `<tr><td colspan="${options.fraud ? 5 : options.data ? 6 : 5}" class="empty">No transaction rows found.</td></tr>`; return; }
+  if (!rows?.length) { host.innerHTML = `<tr><td colspan="${options.fraud ? 5 : options.data ? 7 : 5}" class="empty">No transaction rows found.</td></tr>`; return; }
   host.innerHTML = rows.map((row) => {
     const id = escapeHtml(row.transaction_id);
-    const amount = `${currency(row.amount, row.currency)} ${escapeHtml(row.currency || '')}`;
+    const amount = currency(row.amount, row.currency);
     const segment = `${escapeHtml(row.country)} · ${escapeHtml(row.merchant_category)}`;
     if (options.fraud) return `<tr><td class="id-cell">${id}</td><td class="amount-cell">${amount}</td><td>${segment}</td><td>${scenarioTag(row.is_suspicious)}</td><td><button class="row-button" data-score-id="${id}">Score</button></td></tr>`;
-    if (options.data) return `<tr><td class="id-cell">${id}</td><td>${shortDate(row.event_time)}</td><td class="amount-cell">${amount}</td><td>${escapeHtml(row.country)}</td><td>${escapeHtml(row.merchant_category)}</td><td>${scenarioTag(row.is_suspicious)}</td></tr>`;
+    if (options.data) return `<tr><td class="id-cell">${id}</td><td>${shortDate(row.event_time)}</td><td class="amount-cell">${amount}</td><td>${escapeHtml(row.country)}</td><td>${escapeHtml(row.merchant_category)}</td><td>${scenarioTag(row.is_suspicious)}</td><td><button class="row-button" data-detail-id="${id}">Details</button></td></tr>`;
     return `<tr><td class="id-cell">${id}</td><td>${shortDate(row.event_time)}</td><td class="amount-cell">${amount}</td><td>${segment}</td><td>${scenarioTag(row.is_suspicious)}</td></tr>`;
   }).join('');
+}
+function renderDataTable() {
+  const search = $('#transaction-search').value.trim().toLowerCase();
+  const country = $('#country-filter').value;
+  const category = $('#category-filter').value;
+  const scenario = $('#scenario-filter').value;
+  const filtered = state.dataRows.filter((row) =>
+    (!search || String(row.transaction_id).toLowerCase().includes(search))
+    && (country === 'all' || row.country === country)
+    && (category === 'all' || row.merchant_category === category)
+    && (scenario === 'all' || (scenario === 'flagged' ? row.is_suspicious : !row.is_suspicious))
+  );
+  $('#record-count').textContent = `${number(filtered.length)} / ${number(state.dataRows.length)} rows`;
+  $('#filter-summary').textContent = `${number(filtered.length)} matching records · latest ${number(state.dataRows.length)} loaded`;
+  transactionRows(filtered, '#data-table', { data: true });
+}
+function openTransactionDetails(transactionId) {
+  const row = state.dataRows.find((item) => item.transaction_id === transactionId);
+  if (!row) return;
+  state.currentDetail = row;
+  const fields = [
+    ['Transaction ID', row.transaction_id], ['Event time', shortDate(row.event_time)],
+    ['Amount', currency(row.amount, row.currency)], ['Country', row.country],
+    ['Merchant category', row.merchant_category], ['Generator scenario', row.scenario || '—'],
+    ['Generator label', row.is_suspicious ? 'Scenario flagged' : 'No scenario flag'],
+  ];
+  $('#detail-content').innerHTML = fields.map(([label, value]) => `<div class="detail-item"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('');
+  $('#transaction-dialog').showModal();
 }
 function renderQuality(summary) {
   const duplicateCount = Number(summary.transaction_count) - Number(summary.unique_transaction_count);
@@ -165,11 +193,11 @@ async function loadOverview() {
 async function loadDataView() {
   try {
     const [summary, analytics, tx] = await Promise.all([getJson('/dashboard/summary'), getJson('/dashboard/analytics'), getJson('/dashboard/transactions?limit=80')]);
-    state.summary = summary;
+    state.summary = summary; state.dataRows = tx.items;
     renderMetrics('#data-metrics', summary); renderBars('#data-country-chart', analytics.countries, 'country');
     renderBars('#category-chart', analytics.categories, 'merchant_category', 'linear-gradient(90deg,#a27bec,#63a9ff)');
     renderCurrencyTotals('#data-currency-chart', analytics.currencies);
-    renderQuality(summary); transactionRows(tx.items, '#data-table', { data: true });
+    renderQuality(summary); renderDataTable();
   } catch (error) { setError(error.message); }
 }
 async function loadFraudView() {
@@ -185,7 +213,7 @@ async function loadModelView() {
   catch (error) { setError(error.message); }
 }
 function selectedRow(transactionId) {
-  const row = [...state.flagged, ...state.transactions].find((item) => item.transaction_id === transactionId);
+  const row = [...state.flagged, ...state.transactions, ...state.dataRows].find((item) => item.transaction_id === transactionId);
   if (!row) return;
   const form = $('#score-form');
   const eventDate = new Date(row.event_time);
@@ -234,6 +262,25 @@ document.querySelectorAll('.nav-item').forEach((button) => button.addEventListen
 document.querySelectorAll('[data-goto]').forEach((button) => button.addEventListener('click', () => showView(button.dataset.goto)));
 $('#refresh').addEventListener('click', refreshAll);
 $('#score-form').addEventListener('submit', scoreTransaction);
+['#transaction-search', '#country-filter', '#category-filter', '#scenario-filter'].forEach((selector) => {
+  $(selector).addEventListener('input', renderDataTable);
+  $(selector).addEventListener('change', renderDataTable);
+});
+$('#data-table').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-detail-id]');
+  if (button) openTransactionDetails(button.dataset.detailId);
+});
+$('#detail-close').addEventListener('click', () => $('#transaction-dialog').close());
+$('#transaction-dialog').addEventListener('click', (event) => {
+  if (event.target === $('#transaction-dialog')) $('#transaction-dialog').close();
+});
+$('#detail-score').addEventListener('click', () => {
+  if (!state.currentDetail) return;
+  const id = state.currentDetail.transaction_id;
+  $('#transaction-dialog').close();
+  showView('fraud');
+  selectedRow(id);
+});
 $('#fraud-table').addEventListener('click', (event) => {
   const button = event.target.closest('[data-score-id]');
   if (button) selectedRow(button.dataset.scoreId);

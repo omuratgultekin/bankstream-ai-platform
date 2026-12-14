@@ -7,6 +7,7 @@
     <meta name="description" content="BankStream AI synthetic transaction analytics and model scoring demo." />
     <title>BankStream AI · Risk & Data Console</title>
     <link rel="stylesheet" href="/assets/app.css" />
+    <link rel="stylesheet" href="/assets/interactions.css" />
     <script defer src="/assets/app.js"></script>
   </head>
   <body>
@@ -60,7 +61,16 @@
             <article class="panel"><div class="panel-heading"><div><h2>Volume by merchant category</h2><p>Transaction count</p></div></div><div class="bar-chart tall" id="category-chart"></div></article>
             <article class="panel"><div class="panel-heading"><div><h2>Transaction value by currency</h2><p>No FX conversion is applied</p></div></div><div class="bar-chart tall" id="data-currency-chart"></div></article>
             <article class="panel span-2"><div class="panel-heading"><div><h2>Silver data quality</h2><p>Read-only checks over curated rows</p></div><span class="status-badge" id="quality-status"><i></i>Evaluating</span></div><div class="quality-grid" id="quality-checks"></div></article>
-            <article class="panel span-2"><div class="panel-heading"><div><h2>Transaction records</h2><p>Latest rows available to analytics and training</p></div></div><div class="table-wrap"><table><thead><tr><th>Transaction</th><th>Event time</th><th>Amount</th><th>Country</th><th>Category</th><th>Scenario flag</th></tr></thead><tbody id="data-table"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody></table></div></article>
+            <article class="panel span-2"><div class="panel-heading"><div><h2>Transaction records</h2><p>Latest rows available to analytics and training</p></div><span class="count-pill" id="record-count">—</span></div>
+              <div class="table-toolbar">
+                <label class="search-control"><span>Search ID</span><input id="transaction-search" type="search" placeholder="Find a transaction…" autocomplete="off" /></label>
+                <label class="filter-control"><span>Country</span><select id="country-filter"><option value="all">All countries</option><option>GB</option><option>IE</option><option>FR</option><option>DE</option></select></label>
+                <label class="filter-control"><span>Category</span><select id="category-filter"><option value="all">All categories</option><option>grocery</option><option>travel</option><option>fuel</option><option>online</option><option>utilities</option></select></label>
+                <label class="filter-control"><span>Generator label</span><select id="scenario-filter"><option value="all">All rows</option><option value="flagged">Scenario flagged</option><option value="clean">No flag</option></select></label>
+                <span class="filter-summary" id="filter-summary">Loading rows…</span>
+              </div>
+              <div class="table-wrap"><table><thead><tr><th>Transaction</th><th>Event time</th><th>Amount</th><th>Country</th><th>Category</th><th>Scenario flag</th><th></th></tr></thead><tbody id="data-table"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody></table></div>
+            </article>
           </div>
         </section>
 
@@ -96,5 +106,10 @@
         <footer class="footer"><span>BankStream AI · local portfolio implementation</span><span>Google Colab optional · Kubernetes / AWS / Azure later</span></footer>
       </main>
     </div>
+    <dialog class="detail-dialog" id="transaction-dialog" aria-labelledby="detail-title">
+      <div class="dialog-heading"><div><div class="eyebrow">SILVER RECORD</div><h2 id="detail-title">Transaction details</h2></div><button class="icon-button" id="detail-close" aria-label="Close details">×</button></div>
+      <div id="detail-content" class="detail-grid"></div>
+      <div class="dialog-footer"><span class="demo-footnote">Synthetic portfolio record</span><button class="button primary" id="detail-score">Score with model →</button></div>
+    </dialog>
   </body>
 </html>
