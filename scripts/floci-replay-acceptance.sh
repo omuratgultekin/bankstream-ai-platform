@@ -67,6 +67,7 @@ KAFKA_BOOTSTRAP_SERVERS="$KAFKA_HOST_BOOTSTRAP" KAFKA_TOPIC="$topic" PYTHONPATH=
 spark_submit=(/opt/spark/bin/spark-submit --master 'local[2]'
   --conf spark.jars.ivySettings=/app/spark/ivysettings.xml
   --conf spark.jars.ivy=/opt/spark/.ivy2
+  --conf spark.sql.shuffle.partitions=4
   --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5,org.apache.hadoop:hadoop-aws:3.3.4)
 spark_env=(
   -e BANKSTREAM_STREAMING_TRIGGER=available-now
@@ -76,32 +77,34 @@ spark_env=(
   -e FLOCI_S3_REGION=us-east-1 -e AWS_REGION=us-east-1 -e AWS_DEFAULT_REGION=us-east-1
   -e BANKSTREAM_BRONZE_PATH="$bronze" -e BANKSTREAM_QUARANTINE_PATH="$quarantine"
   -e BANKSTREAM_STREAM_CHECKPOINT="$checkpoint"
+  -v "$ROOT/spark/kafka_config.py:/app/spark/kafka_config.py:ro"
+  -v "$ROOT/spark/stream_to_minio.py:/app/spark/stream_to_minio.py:ro"
   -v "$ROOT/lakehouse/s3_config.py:/app/spark/s3_config.py:ro"
 )
 
 docker run -d --name "$crash_job" --network bankstream-ai_default \
-  "${spark_env[@]}" -e BANKSTREAM_TEST_BATCH_DELAY_SECONDS=120 \
+  "${spark_env[@]}" -e BANKSTREAM_TEST_BATCH_DELAY_AFTER_WRITE_SECONDS=120 \
   bankstream-ai-spark:local "${spark_submit[@]}" /app/spark/stream_to_minio.py >/dev/null
 
-echo "Waiting for Spark to enter the injected pause in batch 0..."
+echo "Waiting for Spark to write batch 0 and enter the injected post-write pause..."
 paused=0
 deadline=$((SECONDS + 240))
 while (( SECONDS < deadline )); do
   docker logs "$crash_job" >"$spark_log" 2>&1 || true
-  if grep -q 'BANKSTREAM_TEST_BATCH_PAUSE batch_id=0' "$spark_log"; then paused=1; break; fi
+  if grep -q 'BANKSTREAM_TEST_BATCH_POST_WRITE_PAUSE batch_id=0' "$spark_log"; then paused=1; break; fi
   state="$(docker inspect -f '{{.State.Status}}' "$crash_job" 2>/dev/null || true)"
   if [[ "$state" == exited ]]; then cat "$spark_log" >&2; exit 1; fi
   sleep 2
 done
 if (( ! paused )); then cat "$spark_log" >&2; echo "Spark never reached the injected batch pause." >&2; exit 1; fi
-echo "PASS: Spark reached batch 0 pause; terminating only the disposable acceptance container."
+echo "PASS: Spark wrote Bronze batch 0 but has not returned from foreachBatch; terminating only the disposable acceptance container."
 docker rm -f "$crash_job" >/dev/null
 
 if ! docker run --rm --network bankstream-ai_default "${spark_env[@]}" \
   bankstream-ai-spark:local "${spark_submit[@]}" /app/spark/stream_to_minio.py >"$spark_log" 2>&1; then
   tail -n 100 "$spark_log" >&2; exit 1
 fi
-echo "PASS: Spark restarted with the same checkpoint and recovered the interrupted batch."
+echo "PASS: Spark restarted with the same checkpoint and replayed the post-write interrupted batch."
 
 KAFKA_BOOTSTRAP_SERVERS="$KAFKA_HOST_BOOTSTRAP" KAFKA_TOPIC="$topic" PYTHONPATH=src \
   "$PYTHON" -m bankstream.producer --count 500 --seed 4202 --start-id 1000 --malformed 2

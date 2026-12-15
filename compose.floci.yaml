@@ -1,0 +1,37 @@
+# Opt-in Compose overlay: `./scripts/floci-compose.sh up -d spark`
+# Kafka and PostgreSQL stay on the normal local Compose services; object storage
+# is routed to the Floci S3 endpoint. MinIO services are excluded in this mode.
+services:
+  minio:
+    profiles: ["minio"]
+  init-minio:
+    profiles: ["minio"]
+  spark:
+    profiles: ["floci"]
+    depends_on: !reset []
+    environment:
+      S3_AUTH_MODE: floci
+      S3_ENDPOINT: http://host.docker.internal:4566
+      FLOCI_ACCESS_KEY_ID: floci
+      FLOCI_SECRET_ACCESS_KEY: floci
+      FLOCI_S3_REGION: us-east-1
+  airflow:
+    profiles: ["floci"]
+    depends_on: !reset []
+    environment:
+      S3_AUTH_MODE: floci
+      S3_ENDPOINT: http://host.docker.internal:4566
+      FLOCI_ACCESS_KEY_ID: floci
+      FLOCI_SECRET_ACCESS_KEY: floci
+      FLOCI_S3_REGION: us-east-1
+      BANKSTREAM_WAREHOUSE: s3://bankstream/floci-warehouse
+      BANKSTREAM_SILVER_TABLE: iceberg.floci_silver.transactions
+      BANKSTREAM_GOLD_TABLE: iceberg.floci_gold.daily_transaction_summary
+  trino:
+    profiles: ["floci"]
+    depends_on: !reset []
+    environment:
+      TRINO_MINIO_ENDPOINT: http://host.docker.internal:4566
+      TRINO_WAREHOUSE: s3://bankstream/floci-warehouse
+      MINIO_ROOT_USER: floci
+      MINIO_ROOT_PASSWORD: floci

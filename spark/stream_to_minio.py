@@ -33,11 +33,15 @@ checkpoint_root = os.getenv("BANKSTREAM_STREAM_CHECKPOINT", "s3a://bankstream/ch
 
 def write_valid(batch, batch_id):
     if batch.isEmpty(): return
-    test_delay_seconds = float(os.getenv("BANKSTREAM_TEST_BATCH_DELAY_SECONDS", "0"))
-    if test_delay_seconds > 0 and batch_id == 0:
-        print(f"BANKSTREAM_TEST_BATCH_PAUSE batch_id={batch_id} seconds={test_delay_seconds}", flush=True)
-        time.sleep(test_delay_seconds)
+    before_write_delay = float(os.getenv("BANKSTREAM_TEST_BATCH_DELAY_BEFORE_WRITE_SECONDS", "0"))
+    if before_write_delay > 0 and batch_id == 0:
+        print(f"BANKSTREAM_TEST_BATCH_PRE_WRITE_PAUSE batch_id={batch_id} seconds={before_write_delay}", flush=True)
+        time.sleep(before_write_delay)
     (batch.withColumn("_ingest_batch_id", F.lit(batch_id)).write.mode("overwrite").partitionBy("event_date").parquet(f"{bronze_path.rstrip('/')}/batch_id={batch_id}"))
+    after_write_delay = float(os.getenv("BANKSTREAM_TEST_BATCH_DELAY_AFTER_WRITE_SECONDS", "0"))
+    if after_write_delay > 0 and batch_id == 0:
+        print(f"BANKSTREAM_TEST_BATCH_POST_WRITE_PAUSE batch_id={batch_id} seconds={after_write_delay}", flush=True)
+        time.sleep(after_write_delay)
 
 def add_event_date(df): return df.withColumn("event_date", F.to_date("event_time"))
 valid_writer = add_event_date(valid).writeStream.foreachBatch(write_valid).option("checkpointLocation", f"{checkpoint_root.rstrip('/')}/valid")

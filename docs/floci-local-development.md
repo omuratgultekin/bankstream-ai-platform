@@ -4,12 +4,23 @@ Floci is an optional local AWS API emulator for development on this Mac. It does
 
 ## What this project uses it for
 
-The project now has an optional `S3_AUTH_MODE=floci` path for Spark S3A and Iceberg's S3FileIO. The standard acceptance validates Bronze and quarantine reads/writes. A larger replay acceptance interrupts Spark during its first batch, resumes from the Floci S3 checkpoint, appends another Kafka batch, and checks unique rows and quarantine counts. The lakehouse acceptance runs the actual Bronze → Silver/Gold Airflow DAG, registers temporary tables in the JDBC Iceberg catalog, and queries them through a disposable Trino coordinator. MSK acceptance uses Floci to start a real local Redpanda broker and connects the BankStream producer and Spark. These isolated checks do not change the default MinIO/Kafka setup or touch M5 Kubernetes deployments; Floci is an optional local backend, not the project's default runtime.
+The project now has an optional `S3_AUTH_MODE=floci` path for Spark S3A and Iceberg's S3FileIO. The standard acceptance validates Bronze and quarantine reads/writes. A larger replay acceptance interrupts Spark after its Bronze write but before its checkpoint commit, resumes from the Floci S3 checkpoint, appends another Kafka batch, and checks unique rows and quarantine counts. The lakehouse acceptance runs the actual Bronze → Silver/Gold Airflow DAG, registers temporary tables in the JDBC Iceberg catalog, and queries them through a disposable Trino coordinator. MSK acceptance uses Floci to start a real local Redpanda broker and connects the BankStream producer and Spark. These isolated checks do not change the default MinIO/Kafka setup or touch M5 Kubernetes deployments; Floci is an optional local backend, not the project's default runtime.
+
+For a repeatable Compose backend switch, use `./scripts/floci-compose.sh` with normal Compose arguments. It starts/checks Floci, ensures the local `bankstream` bucket exists, brings up Compose Kafka and PostgreSQL when starting services, does not start MinIO services, and routes Spark/Airflow/Trino S3 access to Floci. If MinIO was already running, the helper leaves it alone:
+
+```bash
+./scripts/floci-compose.sh up -d spark
+# Or the lakehouse services:
+./scripts/floci-compose.sh up -d airflow trino
+```
+
+Kafka remains the project's Compose broker in this profile; use the separate MSK acceptance script to exercise Floci's MSK-compatible Redpanda service. The profile does not alter Kubernetes/M5 values. Stop selected services with `./scripts/floci-compose.sh stop spark airflow trino`. The helper rejects `down` so it cannot accidentally remove other project's Compose services.
 
 | Floci endpoint | BankStream use | Current state |
 |---|---|---|
+| Compose Floci profile | `./scripts/floci-compose.sh` routes Compose S3 clients to Floci and uses separate Iceberg namespaces | Passed startup/config test: Spark endpoint verified; Airflow and Trino healthy; Trino listed `silver`/`gold`; default MinIO settings restored after test |
 | S3 API `http://127.0.0.1:4566` | Spark S3A Bronze/checkpoint/quarantine paths and the Iceberg S3FileIO endpoint | Local S3 smoke test and BankStream M1 streaming acceptance passed |
-| Checkpoint replay | Spark resumes an interrupted batch and consumes a later append through Floci S3 checkpoints | Passed: 1,500 unique Bronze rows and 5 quarantined events; see [results](floci-replay-acceptance-results.md) |
+| Checkpoint replay | Spark resumes an interrupted batch after Bronze write and consumes a later append through Floci S3 checkpoints | Passed: replay overwrote the same batch path; 1,500 unique Bronze rows and 5 quarantined events; see [results](floci-replay-acceptance-results.md) |
 | Airflow + Iceberg JDBC catalog + Trino | Airflow runs Spark batch to Silver/Gold; Trino queries both | Passed: 25 Silver rows, 15 Gold groups through the actual Airflow DAG |
 | MSK control plane | Isolated MSK + Spark acceptance via `./scripts/floci-msk-acceptance.sh` | Passed: 25 unique valid records, 3 quarantined; see [results](floci-msk-acceptance-results.md) |
 | EMR Serverless runner | Optional Docker runner executes BankStream Spark batch in AWS's EMR release image | Passed on EMR 7.10.0 ARM64: 25 Bronze/Silver rows, 16 Gold groups; see [EMR results](floci-emr-acceptance-results.md) |
@@ -82,6 +93,6 @@ Floci's MSK service starts Redpanda containers using Docker. Kafka clients must 
 
 ## Remaining integration boundaries
 
-1. Decide whether to add a supported Floci profile that makes the optional Floci broker/storage endpoint switch easier. Current main Compose and M5 Kubernetes Kafka/storage configurations remain separate.
-2. The replay test interrupts Spark before its Bronze write. It does not claim exactly-once sink behavior for a crash after the write succeeds but before checkpoint commit.
+1. The Compose Floci overlay selects Floci S3 while retaining Compose Kafka; Floci MSK remains a separately tested broker path and is not yet a Compose profile option.
+2. Replay after Bronze write is idempotent because the current sink overwrites a deterministic batch path. Append-only/non-idempotent sinks need their own idempotency strategy.
 3. Compare the subset of AWS operations used by BankStream against a real AWS sandbox before claiming portability. Floci is a local development tool, not an AWS substitute or deployment target.

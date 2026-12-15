@@ -107,7 +107,7 @@ services:
       AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "false"
       PYTHONPATH: /opt/bankstream
       BANKSTREAM_BRONZE_PATH: s3a://bankstream/bronze/transactions-v2/
-      BANKSTREAM_WAREHOUSE: s3://bankstream/warehouse
+      BANKSTREAM_WAREHOUSE: ${BANKSTREAM_WAREHOUSE:-s3://bankstream/warehouse}
       S3_AUTH_MODE: ${S3_AUTH_MODE:-minio}
       S3_ENDPOINT: ${BANKSTREAM_S3_ENDPOINT:-http://minio:9000}
       FLOCI_ACCESS_KEY_ID: ${FLOCI_ACCESS_KEY_ID:-floci}
@@ -146,6 +146,7 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set_MINIO_ROOT_PASSWORD_in_.env}
       TRINO_POSTGRES_HOST: ${BANKSTREAM_POSTGRES_HOST:-postgres}
       TRINO_MINIO_ENDPOINT: ${BANKSTREAM_S3_ENDPOINT:-http://minio:9000}
+      TRINO_WAREHOUSE: ${BANKSTREAM_WAREHOUSE:-s3://bankstream/warehouse}
     ports: ["127.0.0.1:8081:8080"]
     volumes:
       - ./trino/catalog:/etc/trino/catalog:ro
