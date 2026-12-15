@@ -4,9 +4,9 @@
 
 This design maps the working M1–M5 portfolio to AWS managed services while keeping one application codebase and the existing synthetic transaction contract. It is intended as a learning and portfolio deployment path, not a production banking system. Scenario labels and model outputs are not verified fraud decisions.
 
-![BankStream AI proposed AWS architecture](aws-architecture.svg)
+![BankStream AI proposed AWS architecture using official AWS service icons](aws-architecture.svg)
 
-Editable diagram source: [`aws-architecture.mmd`](aws-architecture.mmd). The SVG is the GitHub-safe visual preview; it avoids relying on GitHub's Mermaid rendering behavior.
+Editable logical diagram source: [`aws-architecture.mmd`](aws-architecture.mmd). The SVG embeds the official AWS Architecture Icons as vectors, so GitHub can render it without relying on Mermaid support or external icon files. AWS icons © Amazon Web Services, Inc.; sourced from the [official icon package](https://aws.amazon.com/architecture/icons/) and used only to depict this proposed AWS architecture.
 
 ## Architecture at a glance
 

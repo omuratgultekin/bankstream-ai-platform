@@ -10,7 +10,13 @@
 
 The diagram is a static, colourful SVG so GitHub displays it directly without waiting for Mermaid rendering. Editable Mermaid source: [`docs/architecture.mmd`](docs/architecture.mmd). [Architecture notes](docs/architecture.md).
 
-**AWS target design (proposed, not deployed):** [colour architecture diagram](docs/aws-architecture.svg) · [editable Mermaid](docs/aws-architecture.mmd) · [service map and monthly cost model](docs/aws-architecture-and-costs.md).
+### Proposed AWS architecture (not deployed)
+
+![BankStream AI proposed AWS architecture using official AWS service icons](docs/aws-architecture.svg)
+
+[Editable Mermaid source](docs/aws-architecture.mmd) · [AWS service map and monthly cost model](docs/aws-architecture-and-costs.md).
+
+The service symbols are from the [official AWS Architecture Icons package](https://aws.amazon.com/architecture/icons/) and are embedded as vectors in the diagram. AWS icons © Amazon Web Services, Inc.; used to depict the proposed architecture.
 
 **Data path:** the event generator publishes transactions to Kafka. Kubernetes Spark writes valid stream events to Kubernetes MinIO Bronze. Airflow schedules a separate Spark batch job that builds Iceberg Silver and Gold tables; PostgreSQL stores the Iceberg catalog metadata. Trino reads those tables for Superset and for M4 model training. MLflow tracks the model run and stores its artifacts; FastAPI loads the trained model and serves local scores. In M5, Kafka, streaming Spark, PostgreSQL, MinIO, MLflow, and FastAPI run on local Kubernetes; Airflow, Trino, Superset, and the batch job stay on Compose. Google Colab is optional, and AWS/Azure are later phases.
 
