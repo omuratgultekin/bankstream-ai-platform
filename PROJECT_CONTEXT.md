@@ -2,7 +2,7 @@
 
 **Status:** M1–M4 implemented locally and acceptance-tested; M5 local Kubernetes Kafka/Spark/storage/model services with Compose analytics integration implemented and acceptance-tested.
 **Purpose:** Portable, demonstrable banking data engineering + AI/ML portfolio project.  
-**Last updated:** 2026-12-14.
+**Last updated:** 2026-12-15.
 
 ## Current implementation status
 
@@ -14,6 +14,7 @@
 - M5 local integration: Helm deploys single-node Kafka, Spark streaming, MLflow, FastAPI, PostgreSQL Iceberg catalog, and MinIO on OrbStack Kubernetes with persistent volumes. Airflow batch, Trino, Superset, and M4 API remain on Compose and connect to Kubernetes services. The shared chart values no longer pin ClusterIPs; OrbStack-only network settings are in `values-orbstack.yaml`, and scripts inject the node IPv4 address. M5 scripts require the OrbStack Docker context and build/load the ARM64 Spark image explicitly into its image store. Compose endpoints are configurable through `BANKSTREAM_*` variables. M2/M3 and Spark recovery acceptance passed. Start with `./scripts/start-m5-integrated.sh`; run `./scripts/use-compose-storage.sh` to revert Spark and clients to Compose services. Cloud deployment is not implemented; it still needs provider storage/identity, image registry, networking, Athena/query integration, MSK authentication, and acceptance work. Spark batch now selects PostgreSQL JDBC for local MinIO or Glue Catalog plus role-based S3 access for AWS mode; this has not yet been exercised in AWS. See `docs/m5-acceptance-results.md` and `docs/aws-architecture-and-costs.md`.
 - Google Colab remains optional for heavier or exploratory ML training. Local M4 does not need Colab or a GPU. AWS and Azure remain later deployment phases.
 - AWS design documentation is a proposal only: MSK Serverless, EMR Serverless, S3/Iceberg + Glue Catalog, EventBridge/Step Functions, Athena, and ECS/Fargate for Superset/MLflow/FastAPI. It includes a region-scoped estimate and explicit run-time assumptions. No AWS infrastructure has been provisioned; see `docs/aws-architecture-and-costs.md` and the static diagram `docs/aws-architecture.svg`.
+- Optional Floci experiments now cover S3, checkpoint replay after sink write, Airflow/Iceberg/Trino, MSK/Redpanda, EMR local runner, SQS native DLQ, EventBridge-to-SQS, and Secrets Manager secret lifecycle. `bankstream.producer` can optionally publish a second copy of events to SQS; Kafka-only behavior remains the default. See `docs/floci-local-development.md` and all Floci acceptance reports. These are emulator checks, not AWS deployment evidence.
 
 ## 1. Background and portfolio integrity
 
