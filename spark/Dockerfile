@@ -3,6 +3,7 @@ USER root
 RUN pip install --no-cache-dir boto3==1.36.26
 WORKDIR /app
 COPY spark/ /app/spark/
+COPY lakehouse/s3_config.py /app/spark/s3_config.py
 RUN /opt/spark/bin/spark-submit \
     --conf spark.jars.ivySettings=/app/spark/ivysettings.xml \
     --conf spark.jars.ivy=/opt/spark/.ivy2 \

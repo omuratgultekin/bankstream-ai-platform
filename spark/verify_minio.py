@@ -1,16 +1,12 @@
 import os
+from s3_config import apply_s3a_options
 from pyspark.sql import SparkSession
 
 spark = SparkSession.builder.appName("bankstream-acceptance-verifier").getOrCreate()
 spark.sparkContext.setLogLevel("ERROR")
 hadoop = spark.sparkContext._jsc.hadoopConfiguration()
-hadoop.set("fs.s3a.endpoint", os.getenv("S3_ENDPOINT", "http://minio:9000"))
-hadoop.set("fs.s3a.access.key", os.getenv("MINIO_ROOT_USER", "bankstream"))
-hadoop.set("fs.s3a.secret.key", os.getenv("MINIO_ROOT_PASSWORD", "local_minio_password"))
-hadoop.set("fs.s3a.path.style.access", "true")
-hadoop.set("fs.s3a.connection.ssl.enabled", "false")
+apply_s3a_options(hadoop)
 hadoop.set("fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
-hadoop.set("fs.s3a.aws.credentials.provider", "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider")
 
 bronze_path = os.getenv("BANKSTREAM_BRONZE_PATH", "s3a://bankstream/bronze/transactions-v2/")
 quarantine_path = os.getenv("BANKSTREAM_QUARANTINE_PATH", "s3a://bankstream/quarantine/malformed-v2")

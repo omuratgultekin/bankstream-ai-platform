@@ -1,5 +1,7 @@
 import os
 import time
+from kafka_config import kafka_source_options
+from s3_config import apply_s3a_options
 from pyspark.sql import SparkSession, functions as F, types as T
 
 schema = T.StructType([
@@ -11,16 +13,17 @@ schema = T.StructType([
 ])
 spark = SparkSession.builder.appName("bankstream-kafka-to-minio").getOrCreate()
 spark.sparkContext.setLogLevel("WARN")
-endpoint = os.getenv("S3_ENDPOINT", "http://minio:9000")
-user = os.getenv("MINIO_ROOT_USER", "bankstream")
-password = os.getenv("MINIO_ROOT_PASSWORD", "local_minio_password")
 hadoop = spark.sparkContext._jsc.hadoopConfiguration()
-hadoop.set("fs.s3a.endpoint", endpoint); hadoop.set("fs.s3a.access.key", user); hadoop.set("fs.s3a.secret.key", password)
-hadoop.set("fs.s3a.path.style.access", "true"); hadoop.set("fs.s3a.connection.ssl.enabled", "false")
+apply_s3a_options(hadoop)
 hadoop.set("fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
-hadoop.set("fs.s3a.aws.credentials.provider", "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider")
-raw = (spark.readStream.format("kafka").option("kafka.bootstrap.servers", os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092"))
-       .option("subscribe", os.getenv("KAFKA_TOPIC", "transactions")).option("startingOffsets", "earliest").load())
+raw = (
+    spark.readStream.format("kafka")
+    .option("kafka.bootstrap.servers", os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092"))
+    .option("subscribe", os.getenv("KAFKA_TOPIC", "transactions"))
+    .option("startingOffsets", "earliest")
+    .options(**kafka_source_options())
+    .load()
+)
 parsed = raw.select(F.from_json(F.col("value").cast("string"), schema).alias("e"), F.col("value").cast("string").alias("raw"))
 valid = parsed.where(F.col("e.transaction_id").isNotNull() & F.col("e.event_time").isNotNull() & (F.col("e.amount") >= 0)).select("e.*").dropDuplicates(["transaction_id"])
 invalid = parsed.where(F.col("e.transaction_id").isNull() | F.col("e.event_time").isNull() | (F.col("e.amount") < 0)).select("raw")

@@ -1,8 +1,9 @@
-"""Batch Bronze -> Silver -> Gold with quality gates and Iceberg JDBC catalog."""
+"""Batch Bronze -> Silver -> Gold with quality gates and a selectable Iceberg catalog."""
 
 import os
 from typing import Any
 
+from lakehouse.s3_config import s3a_options
 from pyspark.sql import DataFrame, SparkSession, functions as F
 
 ICEBERG_VERSION = "1.8.1"
@@ -48,51 +49,91 @@ def _replace_table(df: DataFrame, table_name: str) -> None:
 
 def run_batch() -> dict[str, Any]:
     """Read M1 Bronze Parquet, run quality gates, and refresh Iceberg Silver/Gold."""
-    endpoint = os.getenv("S3_ENDPOINT", "http://minio:9000")
-    access_key = os.getenv("MINIO_ROOT_USER", "")
-    secret_key = os.getenv("MINIO_ROOT_PASSWORD", "")
-    warehouse = os.getenv("BANKSTREAM_WAREHOUSE", "s3://bankstream/warehouse")
-    postgres_url = (
-        f"jdbc:postgresql://{os.getenv('POSTGRES_HOST', 'postgres')}:5432/"
-        f"{os.getenv('POSTGRES_DB', 'bankstream')}"
-    )
-    spark = (
-        SparkSession.builder.appName("bankstream-m2-lakehouse-batch")
-        .master("local[2]")
-        .config("spark.jars.ivySettings", "/opt/bankstream/ivysettings.xml")
-        .config(
-            "spark.jars.packages",
-            ",".join(
-                [
-                    f"org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:{ICEBERG_VERSION}",
-                    f"org.apache.iceberg:iceberg-aws-bundle:{ICEBERG_VERSION}",
-                    f"org.postgresql:postgresql:{POSTGRES_DRIVER}",
-                    f"org.apache.hadoop:hadoop-aws:{HADOOP_AWS_VERSION}",
-                ]
-            ),
+    storage_mode = os.getenv("S3_AUTH_MODE", "minio").strip().lower()
+    default_catalog = "glue" if storage_mode == "aws" else "jdbc"
+    catalog_backend = os.getenv("ICEBERG_CATALOG_BACKEND", default_catalog).strip().lower()
+    if catalog_backend not in {"jdbc", "glue"}:
+        raise ValueError(
+            f"Unsupported ICEBERG_CATALOG_BACKEND={catalog_backend!r}; expected 'jdbc' or 'glue'"
         )
-        .config("spark.hadoop.fs.s3a.endpoint", endpoint)
-        .config("spark.hadoop.fs.s3a.access.key", access_key)
-        .config("spark.hadoop.fs.s3a.secret.key", secret_key)
-        .config("spark.hadoop.fs.s3a.path.style.access", "true")
-        .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
-        .config("spark.hadoop.fs.s3a.aws.credentials.provider", "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider")
+    if catalog_backend == "glue" and storage_mode != "aws":
+        raise ValueError("ICEBERG_CATALOG_BACKEND=glue requires S3_AUTH_MODE=aws")
+    if storage_mode == "aws" and catalog_backend != "glue":
+        raise ValueError("AWS batch mode currently requires ICEBERG_CATALOG_BACKEND=glue")
+
+    s3_settings = s3a_options()
+    endpoint = s3_settings.get("fs.s3a.endpoint")
+    warehouse = os.getenv("BANKSTREAM_WAREHOUSE", "s3://bankstream/warehouse")
+    builder = SparkSession.builder.appName("bankstream-m2-lakehouse-batch")
+    if storage_mode == "minio":
+        postgres_url = (
+            f"jdbc:postgresql://{os.getenv('POSTGRES_HOST', 'postgres')}:5432/"
+            f"{os.getenv('POSTGRES_DB', 'bankstream')}"
+        )
+        builder = (
+            builder.master("local[2]")
+            .config("spark.jars.ivySettings", "/opt/bankstream/ivysettings.xml")
+            .config(
+                "spark.jars.packages",
+                ",".join(
+                    [
+                        f"org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:{ICEBERG_VERSION}",
+                        f"org.apache.iceberg:iceberg-aws-bundle:{ICEBERG_VERSION}",
+                        f"org.postgresql:postgresql:{POSTGRES_DRIVER}",
+                        f"org.apache.hadoop:hadoop-aws:{HADOOP_AWS_VERSION}",
+                    ]
+                ),
+            )
+        )
+    elif storage_mode == "aws":
+        # EMR Serverless supplies Spark context and release-matched Iceberg libraries.
+        builder = builder.config(
+            "spark.jars", "/usr/share/aws/iceberg/lib/iceberg-spark3-runtime.jar"
+        )
+    else:
+        raise ValueError(f"Unsupported S3_AUTH_MODE={storage_mode!r}; expected 'minio' or 'aws'")
+
+    builder = (
+        builder
         .config("spark.sql.extensions", "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions")
         .config("spark.sql.catalog.iceberg", "org.apache.iceberg.spark.SparkCatalog")
-        .config("spark.sql.catalog.iceberg.catalog-impl", "org.apache.iceberg.jdbc.JdbcCatalog")
-        .config("spark.sql.catalog.iceberg.uri", postgres_url)
-        .config("spark.sql.catalog.iceberg.jdbc.user", os.getenv("POSTGRES_USER", "bankstream"))
-        .config("spark.sql.catalog.iceberg.jdbc.password", os.environ["POSTGRES_PASSWORD"])
         .config("spark.sql.catalog.iceberg.warehouse", warehouse)
         .config("spark.sql.catalog.iceberg.io-impl", "org.apache.iceberg.aws.s3.S3FileIO")
-        .config("spark.sql.catalog.iceberg.s3.endpoint", endpoint)
-        .config("spark.sql.catalog.iceberg.s3.path-style-access", "true")
-        .config("spark.sql.catalog.iceberg.s3.access-key-id", access_key)
-        .config("spark.sql.catalog.iceberg.s3.secret-access-key", secret_key)
-        .config("spark.sql.catalog.iceberg.client.region", "us-east-1")
         .config("spark.sql.shuffle.partitions", "2")
-        .getOrCreate()
     )
+    if catalog_backend == "jdbc":
+        postgres_url = (
+            f"jdbc:postgresql://{os.getenv('POSTGRES_HOST', 'postgres')}:5432/"
+            f"{os.getenv('POSTGRES_DB', 'bankstream')}"
+        )
+        builder = (
+            builder.config("spark.sql.catalog.iceberg.catalog-impl", "org.apache.iceberg.jdbc.JdbcCatalog")
+            .config("spark.sql.catalog.iceberg.uri", postgres_url)
+            .config("spark.sql.catalog.iceberg.jdbc.user", os.getenv("POSTGRES_USER", "bankstream"))
+            .config("spark.sql.catalog.iceberg.jdbc.password", os.environ["POSTGRES_PASSWORD"])
+        )
+    else:
+        region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION", "us-east-1")
+        builder = (
+            builder.config(
+                "spark.sql.catalog.iceberg.catalog-impl", "org.apache.iceberg.aws.glue.GlueCatalog"
+            )
+            .config("spark.sql.catalog.iceberg.client.region", region)
+            .config(
+                "spark.hadoop.hive.metastore.client.factory.class",
+                "com.amazonaws.glue.catalog.metastore.AWSGlueDataCatalogHiveClientFactory",
+            )
+        )
+    for key, value in s3_settings.items():
+        builder = builder.config(f"spark.hadoop.{key}", value)
+    if storage_mode == "minio":
+        builder = (
+            builder.config("spark.sql.catalog.iceberg.s3.endpoint", endpoint)
+            .config("spark.sql.catalog.iceberg.s3.path-style-access", "true")
+            .config("spark.sql.catalog.iceberg.s3.access-key-id", os.getenv("MINIO_ROOT_USER", "bankstream"))
+            .config("spark.sql.catalog.iceberg.s3.secret-access-key", os.getenv("MINIO_ROOT_PASSWORD", "local_minio_password"))
+        )
+    spark = builder.getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
     try:
         bronze = spark.read.option("mergeSchema", "true").parquet(

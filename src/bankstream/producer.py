@@ -1,6 +1,7 @@
 import argparse, json, os
 from kafka import KafkaProducer
 from .events import generate_transactions
+from .kafka_auth import producer_auth_config
 
 
 def main():
@@ -15,6 +16,7 @@ def main():
         bootstrap_servers=bootstrap,
         value_serializer=lambda v: v if isinstance(v, bytes) else json.dumps(v).encode(),
         acks="all",
+        **producer_auth_config(),
     )
     topic = os.getenv("KAFKA_TOPIC", "transactions")
     for event in generate_transactions(args.count, args.seed, args.start_id):

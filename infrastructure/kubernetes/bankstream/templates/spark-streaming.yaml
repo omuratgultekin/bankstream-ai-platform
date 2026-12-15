@@ -1,3 +1,7 @@
+{{- $sparkPackages := list "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5" "org.apache.hadoop:hadoop-aws:3.3.4" -}}
+{{- if .Values.spark.iamAuthPackage -}}
+{{- $sparkPackages = append $sparkPackages .Values.spark.iamAuthPackage -}}
+{{- end -}}
 {{- if .Values.spark.enabled }}
 apiVersion: v1
 kind: Service
@@ -42,11 +46,12 @@ spec:
             - --conf
             - spark.jars.ivy=/opt/spark/.ivy2
             - --packages
-            - org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5,org.apache.hadoop:hadoop-aws:3.3.4
+            - {{ join "," $sparkPackages | quote }}
             - /app/spark/stream_to_minio.py
           env:
             - {name: KAFKA_BOOTSTRAP_SERVERS, value: {{ .Values.spark.kafkaBootstrapServers | quote }}}
             - {name: KAFKA_TOPIC, value: {{ .Values.spark.topic | quote }}}
+            - {name: KAFKA_AUTH_MODE, value: {{ .Values.spark.kafkaAuthMode | quote }}}
             - {name: S3_ENDPOINT, value: {{ .Values.spark.s3Endpoint | quote }}}
             - {name: BANKSTREAM_BRONZE_PATH, value: {{ .Values.spark.bronzePath | quote }}}
             - {name: BANKSTREAM_QUARANTINE_PATH, value: {{ .Values.spark.quarantinePath | quote }}}

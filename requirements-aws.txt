@@ -1,0 +1,2 @@
+# Install alongside requirements.txt only for a producer connecting to AWS MSK IAM.
+aws-msk-iam-sasl-signer-python==1.0.2

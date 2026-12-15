@@ -1,0 +1,44 @@
+flowchart TB
+  subgraph EDGE[Ingestion and stream processing]
+    GEN["Python transaction generator\nSame synthetic event contract"] -->|Kafka protocol + TLS/IAM| MSK["Amazon MSK Serverless\ntransactions topic · partitioned"]
+    MSK -->|Kafka consumer + checkpoint| STREAM["Amazon EMR Serverless\nSpark Structured Streaming\nvalidation · dedupe · quarantine"]
+    STREAM -->|S3 API · Parquet| BRONZE[("Amazon S3\nBronze · quarantine · checkpoints")]
+  end
+
+  subgraph LAKE[Lakehouse and batch orchestration]
+    SCHED["Amazon EventBridge Scheduler"] -->|start state machine| SFN["AWS Step Functions\nretry · quality gates · status"]
+    SFN -->|submit batch job| BATCH["Amazon EMR Serverless\nSpark batch ETL"]
+    BRONZE --> BATCH
+    BATCH -->|Iceberg tables / Parquet| CURATED[("Amazon S3\nIceberg Silver + Gold")]
+    GLUE["AWS Glue Data Catalog\nIceberg metadata"] -. catalog metadata .-> CURATED
+  end
+
+  subgraph BI[SQL analytics and dashboard]
+    CURATED --> ATHENA["Amazon Athena\nSQL · pay per TB scanned"]
+    ATHENA -->|JDBC / SQL| SUPERSET["Apache Superset\nAmazon ECS on Fargate"]
+  end
+
+  subgraph ML[Model lifecycle and scoring]
+    CURATED -->|training data| TRAIN["EMR Serverless batch\nscikit-learn train + evaluate"]
+    TRAIN -->|model + metrics| MLFLOW["MLflow tracking\nECS Fargate · S3 artifacts · RDS PostgreSQL"]
+    MLFLOW -->|registered model artifact| API["FastAPI scoring\nECS Fargate"]
+    MSK -. optional later event scoring .-> API
+  end
+
+  subgraph SHARED[Shared AWS foundation]
+    IAM["IAM roles · least privilege"]
+    KMS["KMS encryption · S3 / secrets"]
+    CW["CloudWatch logs · alarms · metrics"]
+    NET["VPC · private data services\nS3 gateway endpoint · NAT only if needed"]
+  end
+  IAM -. task and job roles .-> MSK
+  IAM -. task and job roles .-> STREAM
+  IAM -. task and job roles .-> BRONZE
+  IAM -. task and job roles .-> CURATED
+  KMS -. encryption .-> BRONZE
+  KMS -. encryption .-> CURATED
+  CW -. observability .-> STREAM
+  CW -. observability .-> API
+  NET -. network boundary .-> MSK
+  NET -. network boundary .-> MLFLOW
+  NET -. network boundary .-> API

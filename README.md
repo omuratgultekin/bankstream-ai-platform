@@ -10,6 +10,8 @@
 
 The diagram is a static, colourful SVG so GitHub displays it directly without waiting for Mermaid rendering. Editable Mermaid source: [`docs/architecture.mmd`](docs/architecture.mmd). [Architecture notes](docs/architecture.md).
 
+**AWS target design (proposed, not deployed):** [colour architecture diagram](docs/aws-architecture.svg) · [editable Mermaid](docs/aws-architecture.mmd) · [service map and monthly cost model](docs/aws-architecture-and-costs.md).
+
 **Data path:** the event generator publishes transactions to Kafka. Kubernetes Spark writes valid stream events to Kubernetes MinIO Bronze. Airflow schedules a separate Spark batch job that builds Iceberg Silver and Gold tables; PostgreSQL stores the Iceberg catalog metadata. Trino reads those tables for Superset and for M4 model training. MLflow tracks the model run and stores its artifacts; FastAPI loads the trained model and serves local scores. In M5, Kafka, streaming Spark, PostgreSQL, MinIO, MLflow, and FastAPI run on local Kubernetes; Airflow, Trino, Superset, and the batch job stay on Compose. Google Colab is optional, and AWS/Azure are later phases.
 
 ## What works today
@@ -60,6 +62,23 @@ The acceptance dataset contained **1,000** Silver transactions with **1,000 uniq
 Detailed run logs: [M1](docs/m1-acceptance-results.md) · [M2](docs/m2-acceptance-results.md) · [M3](docs/m3-acceptance-results.md) · [M4](docs/m4-acceptance-results.md).
 
 M4 uses the 1,000-row Silver sample. The saved model's test metrics were precision **1.00**, recall **1.00**, average precision **1.00**, and false-positive rate **0.00** on a 200-row chronological holdout. These unusually clean scores reflect the generator's amount-based label rules and are **not evidence of real-world fraud detection**. The model/API timing and full acceptance output are in the M4 results log.
+
+## Engineering decisions and lessons
+
+This project is designed to show the reasoning behind a data platform, as well as its components:
+
+| Challenge or decision | What the implementation demonstrates |
+|---|---|
+| Keep local development affordable and repeatable | Docker Compose is the default full-stack path; OrbStack Kubernetes is a second, hybrid deployment demonstration. Google Colab stays optional, while AWS and Azure remain later deployment targets. |
+| Preserve data quality through streaming and batch | Spark validates and quarantines malformed events; Silver removes identical replays and fails on conflicting transaction IDs; quality gates reconcile Silver and Gold. |
+| Make recovery observable | Spark checkpoints live in persistent storage. M5 acceptance checks include a controlled mid-batch pod loss and verify that recovery resumes without losing committed records. |
+| Avoid claiming more than the evidence supports | The dataset is deterministic and synthetic. Scenario flags are generator labels, and the baseline model's perfect holdout results expose a simple label rule rather than proven fraud-detection performance. |
+| Make architecture diagrams reliable on GitHub | Mermaid remains editable source, and a checked-in SVG provides a fast, colourful preview when GitHub's Mermaid renderer is delayed or unavailable. |
+| Prepare for cloud without implying deployment | AWS Terraform, IAM configuration, cost assumptions, and the EMR Kafka connector bundle are local groundwork. There has been no AWS provisioning or cloud acceptance run. |
+
+During setup, upstream image pulls were unavailable in this environment, so the local MinIO service uses documented third-party distribution images; review their provenance before reusing them. The EMR dependency bundle was built and checksummed locally to avoid relying on runtime Maven downloads in a private subnet. Python/configuration checks, JAR checksums, Terraform formatting, and Helm lint passed. `terraform validate` remains blocked because the local AWS provider plugin fails to start and this environment cannot reach Terraform Registry to refresh it, so the combined offline preflight exits at that step. These limitations are recorded instead of being presented as successful cloud validation.
+
+For a portfolio walkthrough, start with the [architecture diagram](docs/images/bankstream-architecture.svg), then show the live Compose dashboard and M4 API, followed by the acceptance reports. Explain one data-quality decision (replay deduplication versus conflicting IDs), one recovery check (checkpoint restart), and one limitation (synthetic labels). This gives interviewers concrete implementation evidence and a clear account of trade-offs without suggesting that the project is a production banking system.
 
 ## Choose a runtime
 
@@ -129,7 +148,11 @@ The script builds and loads the ARM64 Spark image into OrbStack's image store, d
 
 The Helm chart's shared `values.yaml` no longer pins Kubernetes `clusterIP` addresses. Service exposure, Kafka's advertised address, storage classes, image references, credentials Secret name, Spark Kafka/S3 endpoints, and model API's Trino endpoint are chart values. Local network overrides live in [`values-orbstack.yaml`](infrastructure/kubernetes/bankstream/values-orbstack.yaml); the M5 scripts discover the current OrbStack IPv4 address and inject it at deploy time. Compose service endpoints remain configurable through `BANKSTREAM_POSTGRES_HOST`, `BANKSTREAM_S3_ENDPOINT`, and `BANKSTREAM_KAFKA_BOOTSTRAP_SERVERS`, with Compose-network defaults.
 
-This is configuration groundwork, not a cloud deployment. AWS/Azure still need provider-specific storage and identity integration, registered container images, external Kafka endpoint configuration, and cloud acceptance runs. Use a separate values override for those settings; do not apply the OrbStack profile to a cloud cluster.
+### AWS groundwork (not deployed)
+
+The AWS starter includes opt-in MSK IAM producer/Spark configuration and Terraform for private MSK Serverless, S3, Glue, and EMR Serverless. Local Kafka remains plaintext by default. EMR Serverless 7.10.0 matches local Spark 3.5.5; `./scripts/package-emr-dependencies.sh` resolves and checks the Kafka connector bundle for private subnets without NAT. It prints a later S3 upload command but does not upload. Review [`infrastructure/terraform/aws/README.md`](infrastructure/terraform/aws/README.md) and run `./scripts/aws-preflight.sh` for checks that do not contact AWS. No AWS resources have been created. Keep Google Colab optional for ML training; AWS and Azure remain later deployment environments.
+
+This is configuration groundwork, not a cloud deployment. Spark storage authentication now has `S3_AUTH_MODE=minio` (default for local work) and `S3_AUTH_MODE=aws` (Hadoop S3A role-based credentials; do not provide MinIO keys or endpoint in AWS mode). AWS/Azure still need provider-specific storage and identity integration, registered container images, external Kafka endpoint configuration, query integration, and cloud acceptance runs. AWS batch code now has a Glue Catalog configuration path, but it has not been exercised on EMR Serverless. Use a separate values override for those settings; do not apply the OrbStack profile to a cloud cluster. See the [AWS implementation and cost notes](docs/aws-architecture-and-costs.md).
 
 Publish test events to Kubernetes Kafka with `./scripts/produce-m5.sh --count 1000` (`make producer-m5`). Verify the streaming path and analytics with:
 

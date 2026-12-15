@@ -78,6 +78,7 @@ services:
     environment:
       KAFKA_BOOTSTRAP_SERVERS: ${BANKSTREAM_KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
       KAFKA_TOPIC: ${BANKSTREAM_KAFKA_TOPIC:-transactions}
+      KAFKA_AUTH_MODE: ${BANKSTREAM_KAFKA_AUTH_MODE:-plaintext}
       BANKSTREAM_BRONZE_PATH: ${BANKSTREAM_BRONZE_PATH:-s3a://bankstream/bronze/transactions-v2/}
       BANKSTREAM_QUARANTINE_PATH: ${BANKSTREAM_QUARANTINE_PATH:-s3a://bankstream/quarantine/malformed-v2}
       BANKSTREAM_STREAM_CHECKPOINT: ${BANKSTREAM_STREAM_CHECKPOINT:-s3a://bankstream/checkpoints/transactions-v2}
