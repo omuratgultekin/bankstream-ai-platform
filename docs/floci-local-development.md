@@ -1,0 +1,82 @@
+# Floci local AWS emulator
+
+Floci is an optional local AWS API emulator for development on this Mac. It does not deploy to AWS and its responses are not proof that a workload will work unchanged on AWS. BankStream's normal Compose and OrbStack Kubernetes data paths continue to use the services documented in the main README.
+
+## What this project uses it for
+
+The project now has an optional `S3_AUTH_MODE=floci` path for Spark S3A and Iceberg's S3FileIO. The streaming acceptance publishes a small deterministic batch to a separate Compose Kafka topic, creates a temporary `us-east-1` bucket, runs Spark validation in available-now mode, writes Bronze and quarantine data to Floci S3, reads both paths back, and removes the temporary resources. The extended lakehouse acceptance then runs Bronze → Silver/Gold with Spark, registers temporary tables in the existing JDBC Iceberg catalog, and queries them through a disposable Trino coordinator. Both passed with 25 unique Bronze/Silver records, 3 quarantined malformed events, and 15 Gold groups; details are in the [streaming results](floci-acceptance-results.md) and [lakehouse results](floci-lakehouse-acceptance-results.md). These tests do not change the default MinIO/Kafka setup or touch the M5 Kubernetes deployments. Floci's MSK service can additionally start a Redpanda Kafka broker through Docker; replacing BankStream's Kafka with that broker remains a separate integration step. EMR Serverless API coverage likewise does not by itself mean that BankStream jobs run in the emulator.
+
+| Floci endpoint | BankStream use | Current state |
+|---|---|---|
+| S3 API `http://127.0.0.1:4566` | Spark S3A Bronze/checkpoint/quarantine paths and the Iceberg S3FileIO endpoint | Local S3 smoke test and BankStream M1 streaming acceptance passed |
+| Iceberg JDBC catalog + Trino | Spark batch writes Silver and Gold table files to Floci; Trino queries both | Isolated M2/Trino acceptance passed (25 Silver rows, 15 Gold groups) |
+| MSK control plane | Isolated MSK + Spark acceptance via `./scripts/floci-msk-acceptance.sh` | Passed: 25 unique valid records, 3 quarantined; see [results](floci-msk-acceptance-results.md) |
+| EMR Serverless API | Explore AWS-shaped job submission calls | API emulation only; BankStream job execution not verified |
+
+## Requirements and installation
+
+Use OrbStack (recommended for this project) or Docker Desktop, with its Docker engine running. Docker Compose v2 and AWS CLI v2 are used by the project scripts. The existing OrbStack setup already has containers named `floci` and `floci-aws-ui`; the start script reuses them. For a new machine, the same script creates a Floci container from the official `floci/floci:latest` image, publishes only `127.0.0.1:4566`, and creates a named data volume.
+
+```bash
+brew install --cask orbstack
+brew install awscli
+```
+
+If OrbStack is already installed, just open it and wait until its Docker engine is ready. The official Floci Docker installation requires Docker 23 or later. See [Floci installation](https://floci.io/floci/getting-started/installation/) and [Docker configuration](https://floci.io/floci/configuration/docker/).
+
+The new-container path mounts `/var/run/docker.sock` so Floci can create local Redpanda containers if you later exercise MSK. Access to that socket gives Floci control over the local Docker engine. A newly created API container is bound to loopback; the existing Floci container on this Mac was created outside the repository and publishes port 4566 on all host interfaces, so this script deliberately reuses its current network settings instead of recreating it. The existing Explorer also publishes port 4500 on all host interfaces. The script does not pull a replacement image or recreate either existing container. If you need to change those bindings, first preserve the existing Floci data and recreate the containers with loopback-only port mappings.
+
+## Start, check, and stop
+
+From the repository root:
+
+```bash
+./scripts/floci-up.sh
+curl --fail http://127.0.0.1:4566/_floci/health
+./scripts/floci-smoke.sh
+```
+
+To run the BankStream Kafka → Spark → Floci S3 integration acceptance:
+
+```bash
+./scripts/floci-acceptance.sh
+```
+
+It uses a one-off topic on the Compose Kafka broker and a temporary `us-east-1` Floci bucket, then cleans them up. It expects the already-built `bankstream-ai-spark:local` image. If needed, build it first with `docker compose --profile jobs build spark`. This verifies the M1 streaming write/read path.
+
+For the extended M1 + M2 + Trino test, run `./scripts/floci-lakehouse-acceptance.sh`. It expects the Airflow and Trino images/services plus the Spark image already available. It launches a temporary Trino coordinator configured for the Floci S3 endpoint and the same JDBC catalog database Airflow uses; the regular Trino service remains unchanged. Both acceptance scripts use an isolated `us-east-1` bucket and temporary namespace/table names.
+
+To test Floci's MSK-compatible API and a real local Kafka broker, run `./scripts/floci-msk-acceptance.sh` while OrbStack is running. This starts a separate disposable Floci container on `bankstream-ai_default`, uses Floci to launch a Redpanda broker, sends 25 synthetic events from the host producer, and runs Spark on that Docker network to write/read Bronze and quarantine data through the disposable Floci S3 endpoint. It binds the test API to `127.0.0.1:4567`, reserves broker host ports `9400–9499`, uses a unique temporary topic and bucket, and cleans up the cluster, broker, topic, bucket, and test Floci container. The existing Floci and Kafka containers are not modified. The script mounts the Docker socket into the disposable emulator so it can create the broker. Floci documents that its container mode advertises an internal listener to peer containers and a host listener when `FLOCI_SERVICES_MSK_BOOTSTRAP_HOSTNAME` is set; the test uses each from the appropriate client. This test is not an AWS MSK deployment test.
+
+The optional Explorer included in the existing setup is at <http://localhost:4500/cloud-explorer/aws/registry>. The Floci API health endpoint is `/_floci/health`; see [Floci control-plane endpoints](https://floci.io/floci/configuration/endpoints/).
+
+Stop both Floci containers without deleting local state:
+
+```bash
+./scripts/floci-down.sh
+```
+
+To start again after restarting the Mac, open OrbStack and run `./scripts/floci-up.sh`. The script does not remove the Floci data volume or MSK-created volumes. Remove local Floci data only deliberately through Docker volume management after reviewing what is stored there.
+
+## Calling Floci from tools
+
+AWS CLI calls must set the emulator endpoint explicitly and use dummy local credentials. Example:
+
+```bash
+AWS_ACCESS_KEY_ID=floci AWS_SECRET_ACCESS_KEY=floci AWS_DEFAULT_REGION=eu-west-2 \
+  aws --endpoint-url=http://127.0.0.1:4566 sts get-caller-identity
+```
+
+Keep `--endpoint-url=http://127.0.0.1:4566` on every AWS CLI command. Do not run the project's AWS Terraform configuration against Floci as a general-purpose `apply`: emulated APIs and resource behavior differ from AWS, and the AWS Terraform stack is a later deployment phase.
+
+For containerized BankStream clients, `127.0.0.1` refers to that client container, not the Mac. The Floci profile defaults to `http://host.docker.internal:4566` and uses explicit dummy keys. M1 streaming and M2 Iceberg/Trino reads passed acceptance in an isolated test setup. The test needed a bucket in `us-east-1`, matching Hadoop S3A and Iceberg's default; an existing bucket in `eu-west-2` returned a 301 redirect despite the region override, so other regions are not yet supported. The project’s normal Trino service remains configured through the default endpoint in `.env`; the acceptance starts a separate coordinator configured for Floci. The default MinIO configuration remains the standard local lakehouse path.
+
+## MSK networking note
+
+Floci's MSK service starts Redpanda containers using Docker. Kafka clients must be able to reach the broker listener Floci advertises. For containerized Floci, Floci documents `FLOCI_SERVICES_MSK_BOOTSTRAP_HOSTNAME` to return both an internal container listener and a host listener; this setting must be present when Floci starts. The existing Floci container was installed outside this repository, so this project does not change its startup configuration. See [Floci MSK service documentation](https://floci.io/floci/services/msk/) before creating an emulated cluster.
+
+## What remains before using it as a BankStream backend
+
+1. Configure Floci's MSK host and Docker network listeners, create a broker, and verify event production and Spark consumption from Compose and Kubernetes clients.
+2. Validate larger/replayed Floci S3 batches and Iceberg checkpoint recovery, then decide whether to offer a whole-stack Floci profile.
+3. Compare the subset of AWS operations used by BankStream against a real AWS sandbox before claiming portability. Floci is a local development tool, not an AWS substitute or deployment target.

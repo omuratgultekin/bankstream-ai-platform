@@ -9,22 +9,39 @@ from collections.abc import Mapping
 def s3a_options(environ: Mapping[str, str] | None = None) -> dict[str, str]:
     """Return ``fs.s3a`` properties without putting AWS keys in Spark config.
 
-    Local MinIO remains the default. In AWS mode, omit endpoint and credentials
-    so Hadoop S3A can use its default AWS credential chain (including the job's
-    short-lived IAM role credentials).
+    Local MinIO remains the default. Floci uses its local AWS-compatible S3 API
+    with explicit throwaway credentials. In AWS mode, omit endpoint and
+    credentials so Hadoop S3A can use the runtime's AWS credential chain.
     """
     env = os.environ if environ is None else environ
     mode = env.get("S3_AUTH_MODE", "minio").strip().lower()
-    if mode == "minio":
-        endpoint = env.get("S3_ENDPOINT", "http://minio:9000")
-        return {
+    if mode in {"minio", "floci"}:
+        endpoint = env.get(
+            "S3_ENDPOINT",
+            "http://host.docker.internal:4566" if mode == "floci" else "http://minio:9000",
+        )
+        if mode == "floci":
+            access_key = env.get("FLOCI_ACCESS_KEY_ID", "floci")
+            secret_key = env.get("FLOCI_SECRET_ACCESS_KEY", "floci")
+        else:
+            access_key = env.get("MINIO_ROOT_USER", "bankstream")
+            secret_key = env.get("MINIO_ROOT_PASSWORD", "local_minio_password")
+        options = {
             "fs.s3a.endpoint": endpoint,
-            "fs.s3a.access.key": env.get("MINIO_ROOT_USER", "bankstream"),
-            "fs.s3a.secret.key": env.get("MINIO_ROOT_PASSWORD", "local_minio_password"),
+            "fs.s3a.access.key": access_key,
+            "fs.s3a.secret.key": secret_key,
             "fs.s3a.path.style.access": "true",
             "fs.s3a.connection.ssl.enabled": str(endpoint.startswith("https://")).lower(),
             "fs.s3a.aws.credentials.provider": "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider",
         }
+        if mode == "floci":
+            options["fs.s3a.endpoint.region"] = (
+                env.get("FLOCI_S3_REGION")
+                or env.get("AWS_REGION")
+                or env.get("AWS_DEFAULT_REGION")
+                or "us-east-1"
+            )
+        return options
     if mode == "aws":
         options = {
             "fs.s3a.path.style.access": "false",
@@ -34,7 +51,7 @@ def s3a_options(environ: Mapping[str, str] | None = None) -> dict[str, str]:
         if region:
             options["fs.s3a.endpoint.region"] = region
         return options
-    raise ValueError(f"Unsupported S3_AUTH_MODE={mode!r}; expected 'minio' or 'aws'")
+    raise ValueError(f"Unsupported S3_AUTH_MODE={mode!r}; expected 'minio', 'floci', or 'aws'")
 
 
 def apply_s3a_options(hadoop_configuration, environ: Mapping[str, str] | None = None) -> None:

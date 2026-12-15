@@ -82,7 +82,11 @@ services:
       BANKSTREAM_BRONZE_PATH: ${BANKSTREAM_BRONZE_PATH:-s3a://bankstream/bronze/transactions-v2/}
       BANKSTREAM_QUARANTINE_PATH: ${BANKSTREAM_QUARANTINE_PATH:-s3a://bankstream/quarantine/malformed-v2}
       BANKSTREAM_STREAM_CHECKPOINT: ${BANKSTREAM_STREAM_CHECKPOINT:-s3a://bankstream/checkpoints/transactions-v2}
+      S3_AUTH_MODE: ${S3_AUTH_MODE:-minio}
       S3_ENDPOINT: ${BANKSTREAM_S3_ENDPOINT:-http://minio:9000}
+      FLOCI_ACCESS_KEY_ID: ${FLOCI_ACCESS_KEY_ID:-floci}
+      FLOCI_SECRET_ACCESS_KEY: ${FLOCI_SECRET_ACCESS_KEY:-floci}
+      FLOCI_S3_REGION: ${FLOCI_S3_REGION:-us-east-1}
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set_MINIO_ROOT_USER_in_.env}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set_MINIO_ROOT_PASSWORD_in_.env}
     command: ["/opt/spark/bin/spark-submit", "--master", "local[2]", "--conf", "spark.jars.ivySettings=/app/spark/ivysettings.xml", "--conf", "spark.jars.ivy=/opt/spark/.ivy2", "--packages", "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5,org.apache.hadoop:hadoop-aws:3.3.4", "/app/spark/stream_to_minio.py"]
@@ -104,7 +108,11 @@ services:
       PYTHONPATH: /opt/bankstream
       BANKSTREAM_BRONZE_PATH: s3a://bankstream/bronze/transactions-v2/
       BANKSTREAM_WAREHOUSE: s3://bankstream/warehouse
+      S3_AUTH_MODE: ${S3_AUTH_MODE:-minio}
       S3_ENDPOINT: ${BANKSTREAM_S3_ENDPOINT:-http://minio:9000}
+      FLOCI_ACCESS_KEY_ID: ${FLOCI_ACCESS_KEY_ID:-floci}
+      FLOCI_SECRET_ACCESS_KEY: ${FLOCI_SECRET_ACCESS_KEY:-floci}
+      FLOCI_S3_REGION: ${FLOCI_S3_REGION:-us-east-1}
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set_MINIO_ROOT_USER_in_.env}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set_MINIO_ROOT_PASSWORD_in_.env}
       POSTGRES_HOST: ${BANKSTREAM_POSTGRES_HOST:-postgres}

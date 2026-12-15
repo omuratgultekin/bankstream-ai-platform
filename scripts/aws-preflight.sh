@@ -31,6 +31,9 @@ from s3_config import s3a_options
 assert producer_auth_config(mode="plaintext") == {}
 assert kafka_source_options({"KAFKA_AUTH_MODE": "plaintext"}) == {}
 assert "fs.s3a.endpoint" in s3a_options({"S3_AUTH_MODE": "minio"})
+floci = s3a_options({"S3_AUTH_MODE": "floci", "FLOCI_S3_REGION": "eu-west-2"})
+assert floci["fs.s3a.endpoint"] == "http://host.docker.internal:4566"
+assert floci["fs.s3a.endpoint.region"] == "eu-west-2"
 assert "fs.s3a.endpoint" not in s3a_options({"S3_AUTH_MODE": "aws", "AWS_REGION": "eu-west-2"})
 assert kafka_source_options({"KAFKA_AUTH_MODE": "iam"})["kafka.sasl.mechanism"] == "AWS_MSK_IAM"
 try:
