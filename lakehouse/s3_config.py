@@ -43,10 +43,20 @@ def s3a_options(environ: Mapping[str, str] | None = None) -> dict[str, str]:
             )
         return options
     if mode == "aws":
+        # AWS remains endpoint-free by default. Supplying an explicit endpoint
+        # opts into an S3-compatible service such as Floci's EMR-local runner.
+        endpoint = env.get("S3_ENDPOINT")
         options = {
-            "fs.s3a.path.style.access": "false",
-            "fs.s3a.connection.ssl.enabled": "true",
+            "fs.s3a.path.style.access": env.get(
+                "S3_PATH_STYLE_ACCESS", "true" if endpoint else "false"
+            ).strip().lower(),
+            "fs.s3a.connection.ssl.enabled": env.get(
+                "S3_SSL_ENABLED",
+                str(endpoint.startswith("https://") if endpoint else True).lower(),
+            ).strip().lower(),
         }
+        if endpoint:
+            options["fs.s3a.endpoint"] = endpoint
         region = env.get("AWS_REGION") or env.get("AWS_DEFAULT_REGION")
         if region:
             options["fs.s3a.endpoint.region"] = region

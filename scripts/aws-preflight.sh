@@ -34,7 +34,17 @@ assert "fs.s3a.endpoint" in s3a_options({"S3_AUTH_MODE": "minio"})
 floci = s3a_options({"S3_AUTH_MODE": "floci", "FLOCI_S3_REGION": "eu-west-2"})
 assert floci["fs.s3a.endpoint"] == "http://host.docker.internal:4566"
 assert floci["fs.s3a.endpoint.region"] == "eu-west-2"
-assert "fs.s3a.endpoint" not in s3a_options({"S3_AUTH_MODE": "aws", "AWS_REGION": "eu-west-2"})
+aws_s3 = s3a_options({"S3_AUTH_MODE": "aws", "AWS_REGION": "eu-west-2"})
+assert "fs.s3a.endpoint" not in aws_s3
+assert aws_s3["fs.s3a.path.style.access"] == "false"
+local_emr_s3 = s3a_options({
+    "S3_AUTH_MODE": "aws",
+    "S3_ENDPOINT": "http://bankstream-floci-emr:4566",
+    "AWS_REGION": "us-east-1",
+})
+assert local_emr_s3["fs.s3a.endpoint"] == "http://bankstream-floci-emr:4566"
+assert local_emr_s3["fs.s3a.path.style.access"] == "true"
+assert local_emr_s3["fs.s3a.connection.ssl.enabled"] == "false"
 assert kafka_source_options({"KAFKA_AUTH_MODE": "iam"})["kafka.sasl.mechanism"] == "AWS_MSK_IAM"
 try:
     producer_auth_config(mode="iam", region="eu-west-2")

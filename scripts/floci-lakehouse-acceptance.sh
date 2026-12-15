@@ -64,11 +64,12 @@ if ! docker compose exec -T \
   -e BANKSTREAM_WAREHOUSE="$warehouse" \
   -e BANKSTREAM_SILVER_TABLE="$silver_table" \
   -e BANKSTREAM_GOLD_TABLE="$gold_table" \
-  airflow python -c 'from lakehouse.transform import run_batch; run_batch()' >"$spark_log" 2>&1; then
+  airflow airflow dags test bankstream_lakehouse_batch "${BANKSTREAM_FLOCI_AIRFLOW_TEST_DATE:-2026-12-15}" >"$spark_log" 2>&1; then
   tail -n 100 "$spark_log" >&2
   exit 1
 fi
 grep 'M2_QUALITY_RESULT' "$spark_log"
+grep 'M2_BATCH_RESULT' "$spark_log"
 catalog_tables="$(docker compose exec -T -e FLOCI_ACCEPTANCE_SCHEMA="$schema" airflow python -c \
   'import os, psycopg2; c=psycopg2.connect(host=os.environ["POSTGRES_HOST"],dbname=os.environ.get("POSTGRES_DB","bankstream"),user=os.environ.get("POSTGRES_USER","bankstream"),password=os.environ["POSTGRES_PASSWORD"]); q=c.cursor(); q.execute("SELECT count(*) FROM iceberg_tables WHERE catalog_name=%s AND table_namespace=%s",("iceberg",os.environ["FLOCI_ACCEPTANCE_SCHEMA"])); print(q.fetchone()[0]); c.close()')"
 if [[ "$catalog_tables" != "2" ]]; then
