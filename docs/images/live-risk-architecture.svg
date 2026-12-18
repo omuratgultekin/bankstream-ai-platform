@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 790" role="img" aria-labelledby="title desc">
+<title id="title">BankStream live risk architecture</title>
+<desc id="desc">Kafka feeds Spark and a risk worker. The worker stores scores in SQLite. FastAPI serves scores and drift to the dashboard. Airflow, Trino, and MLflow support the lakehouse and training.</desc>
+<defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#f8fbff"/><stop offset="1" stop-color="#eef3fb"/></linearGradient>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#536b86"/></marker>
+<marker id="control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#8a76b5"/></marker></defs>
+<style>.title{font:700 34px Arial,sans-serif;fill:#15243a}.sub{font:16px Arial,sans-serif;fill:#52657c}.section{font:700 14px Arial,sans-serif;letter-spacing:1.4px;fill:#3d5876}.label{font:700 20px Arial,sans-serif;fill:#15243a}.detail{font:14px Arial,sans-serif;fill:#43566e}.edge{fill:none;stroke:#536b86;stroke-width:3;stroke-linejoin:round;marker-end:url(#arrow)}.control{fill:none;stroke:#8a76b5;stroke-width:2.5;stroke-dasharray:7 6;stroke-linejoin:round;marker-end:url(#control)}</style>
+<rect width="1200" height="790" rx="25" fill="url(#bg)"/>
+<text x="50" y="55" class="title">BankStream AI · Live risk</text>
+<text x="50" y="83" class="sub">Local Docker Compose architecture · synthetic transactions</text>
+<rect x="42" y="286" width="350" height="420" rx="22" fill="#e3edf8" stroke="#bfd0e3"/>
+<rect x="806" y="286" width="350" height="420" rx="22" fill="#eae5f6" stroke="#cdc1e6"/>
+<text x="65" y="313" class="section">LAKEHOUSE</text>
+<text x="830" y="313" class="section">LIVE SCORING</text>
+<path d="M600 157 V184" class="edge"/>
+<path d="M440 218 H216 V331" class="edge"/>
+<path d="M760 218 H980 V331" class="edge"/>
+<path d="M216 396 V421" class="edge"/>
+<path d="M216 486 V511" class="edge"/>
+<path d="M216 576 V601" class="edge"/>
+<path d="M980 396 V421" class="edge"/>
+<path d="M980 486 V511" class="edge"/>
+<path d="M980 576 V601" class="edge"/>
+<path d="M448 420 H400 V453 H351" class="control"/>
+<path d="M351 543 H448" class="control"/>
+<path d="M752 543 H777 V363 H842" class="control"/>
+<rect x="440" y="92" width="320" height="65" rx="13" fill="#e2edf7" stroke="#7097b7" stroke-width="2"/><text x="600.0" y="118" text-anchor="middle" class="label">Transaction generator</text><text x="600.0" y="140" text-anchor="middle" class="detail">Synthetic events</text>
+<rect x="440" y="184" width="320" height="65" rx="13" fill="#faecd5" stroke="#cb9445" stroke-width="2"/><text x="600.0" y="210" text-anchor="middle" class="label">Apache Kafka</text><text x="600.0" y="232" text-anchor="middle" class="detail">transactions topic</text>
+<rect x="81" y="331" width="270" height="65" rx="13" fill="#f9edda" stroke="#c8934a" stroke-width="2"/><text x="216.0" y="357" text-anchor="middle" class="label">Spark streaming</text><text x="216.0" y="379" text-anchor="middle" class="detail">Validate → Bronze</text>
+<rect x="81" y="421" width="270" height="65" rx="13" fill="#dfeee6" stroke="#63a080" stroke-width="2"/><text x="216.0" y="447" text-anchor="middle" class="label">MinIO + Iceberg</text><text x="216.0" y="469" text-anchor="middle" class="detail">Bronze · Silver · Gold</text>
+<rect x="81" y="511" width="270" height="65" rx="13" fill="#e2edf7" stroke="#7097b7" stroke-width="2"/><text x="216.0" y="537" text-anchor="middle" class="label">Trino</text><text x="216.0" y="559" text-anchor="middle" class="detail">SQL over curated tables</text>
+<rect x="81" y="601" width="270" height="65" rx="13" fill="#dfeee6" stroke="#63a080" stroke-width="2"/><text x="216.0" y="627" text-anchor="middle" class="label">Superset</text><text x="216.0" y="649" text-anchor="middle" class="detail">Analytics dashboards</text>
+<rect x="448" y="388" width="304" height="65" rx="13" fill="#e2edf7" stroke="#7097b7" stroke-width="2"/><text x="600.0" y="414" text-anchor="middle" class="label">Airflow</text><text x="600.0" y="436" text-anchor="middle" class="detail">Schedules Spark batch</text>
+<rect x="448" y="511" width="304" height="65" rx="13" fill="#eae5f6" stroke="#9e8ac7" stroke-width="2"/><text x="600.0" y="537" text-anchor="middle" class="label">ML training + MLflow</text><text x="600.0" y="559" text-anchor="middle" class="detail">Tracked model artifact</text>
+<rect x="845" y="331" width="270" height="65" rx="13" fill="#eae5f6" stroke="#9e8ac7" stroke-width="2"/><text x="980.0" y="357" text-anchor="middle" class="label">Risk worker</text><text x="980.0" y="379" text-anchor="middle" class="detail">History features + model</text>
+<rect x="845" y="421" width="270" height="65" rx="13" fill="#dfeee6" stroke="#63a080" stroke-width="2"/><text x="980.0" y="447" text-anchor="middle" class="label">SQLite</text><text x="980.0" y="469" text-anchor="middle" class="detail">Durable scores + heartbeat</text>
+<rect x="845" y="511" width="270" height="65" rx="13" fill="#eae5f6" stroke="#9e8ac7" stroke-width="2"/><text x="980.0" y="537" text-anchor="middle" class="label">FastAPI</text><text x="980.0" y="559" text-anchor="middle" class="detail">Scores + drift endpoints</text>
+<rect x="845" y="601" width="270" height="65" rx="13" fill="#e2edf7" stroke="#7097b7" stroke-width="2"/><text x="980.0" y="627" text-anchor="middle" class="label">Risk console</text><text x="980.0" y="649" text-anchor="middle" class="detail">Live scores · PSI warnings</text>
+<text x="50" y="752" class="sub">Solid arrows · data flow</text><text x="340" y="752" class="sub">Dashed arrows · orchestration / model dependencies</text></svg>

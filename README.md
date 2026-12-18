@@ -4,6 +4,12 @@
 
 > This is an independent portfolio implementation using deterministic synthetic data. It is not a production banking system. Scenario flags are not verified fraud, and no bank deployment or fraud reduction is claimed.
 
+## Live risk streaming
+
+![Live risk architecture](docs/images/live-risk-architecture.svg)
+
+Kafka scoring, durable local scores and PSI monitoring are available through the optional risk-stream profile. See the [run guide](docs/live-risk-stream.md), [demo video](docs/videos/bankstream-live-risk-demo.mp4) and [live console screenshot](docs/images/demo/stream.png).
+
 ## Customer history features
 
 The optional history model uses strictly prior customer activity. See the [feature definitions, comparison and local workflow](docs/customer-history.md).

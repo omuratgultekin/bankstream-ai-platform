@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const state = { summary: null, transactions: [], dataRows: [], flagged: [], analytics: null, model: null, currentDetail: null, api: false };
-const viewTitles = { overview: 'Overview', data: 'Data engineering', fraud: 'Fraud monitoring', model: 'Model lab' };
+const viewTitles = { overview: 'Overview', data: 'Data engineering', fraud: 'Fraud monitoring', stream: 'Live risk stream', model: 'Model lab' };
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -178,6 +178,7 @@ function showView(name) {
   history.replaceState(null, '', `#${name}`);
   if (name === 'data') loadDataView();
   if (name === 'fraud') loadFraudView();
+  if (name === 'stream') loadStreamView();
   if (name === 'model') loadModelView();
 }
 async function loadOverview() {
@@ -223,6 +224,30 @@ async function loadModelView() {
   try { state.model = await getJson('/model-info'); renderModelPage(state.model); }
   catch (error) { setError(error.message); }
 }
+let streamRefreshPending = false;
+async function loadStreamView() {
+  if (streamRefreshPending) return;
+  streamRefreshPending = true;
+  try {
+    const [alerts, drift] = await Promise.all([getJson('/stream/alerts?limit=100'), getJson('/stream/drift')]);
+    const status = $('#stream-status');
+    status.className = alerts.worker_healthy ? 'status-badge' : 'status-badge warning';
+    status.textContent = alerts.worker_healthy ? 'Worker healthy' : 'Worker offline';
+    $('#stream-metrics').innerHTML = [
+      metricCard('RECENT SCORES', number(alerts.items.length), 'Latest 100 active-model scores'),
+      metricCard('MODEL FLAGS', number(alerts.flagged_count), 'Within the displayed sample', 'metric-warn'),
+      metricCard('DRIFT SAMPLE', number(drift.sample_count), 'Latest active-model scores'),
+    ].join('');
+    $('#stream-drift').innerHTML = drift.available
+      ? Object.entries(drift.psi).map(([key, value]) => `<div class="service-row"><span>${escapeHtml(key)}</span><strong>${number(value, 3)} PSI</strong></div>`).join('') + `<div class="service-row"><span>Assessment</span><strong>${drift.warning ? 'SHIFT WARNING' : 'Below warning threshold'}</strong></div>`
+      : `<div class="empty">${escapeHtml(drift.reason)}</div>`;
+    $('#stream-table').innerHTML = alerts.items.map((r) => `<tr><td class="id-cell">${escapeHtml(r.transaction_id)}</td><td>${escapeHtml(r.customer_id)}</td><td>${currency(r.amount, r.currency)}</td><td>${number(r.risk_score, 3)}</td><td>${r.flagged ? 'Flagged' : 'Below threshold'}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Start the risk-stream Compose profile to see scores.</td></tr>';
+  } catch (error) { setError(error.message); }
+  finally { streamRefreshPending = false; }
+}
+setInterval(() => {
+  if (!document.hidden && $('#view-stream').classList.contains('active')) loadStreamView();
+}, 5000);
 function selectedRow(transactionId) {
   const row = [...state.flagged, ...state.transactions, ...state.dataRows].find((item) => item.transaction_id === transactionId);
   if (!row) return;

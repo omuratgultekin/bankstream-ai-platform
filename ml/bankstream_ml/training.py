@@ -38,6 +38,7 @@ from bankstream_ml.features import (
 )
 
 from bankstream_ml.history import HISTORY_FEATURES, history_features
+from bankstream_ml.drift import reference_distribution
 
 EXPERIMENT_NAME = "bankstream-synthetic-transaction-risk"
 MODEL_NAME = "transaction-risk-baseline"
@@ -214,7 +215,7 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
     mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", DEFAULT_TRACKING_URI))
     mlflow.set_experiment(EXPERIMENT_NAME)
     signature = infer_signature(X_train.iloc[:5], model.predict_proba(X_train.iloc[:5])[:, 1])
-    with mlflow.start_run(run_name="logistic-regression-temporal-baseline") as run:
+    with mlflow.start_run(run_name=f"logistic-regression-temporal-{variant}") as run:
         mlflow.log_params(
             {
                 "model_family": "LogisticRegression",
@@ -225,7 +226,7 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
                 "model_variant": variant,
                 "customer_prefix": prefix or "all",
                 "train_since": since or "all Silver",
-                "feature_fields": ",".join(RAW_FEATURES),
+                "feature_fields": ",".join(model_inputs),
                 "excluded_fields": "transaction_id,customer_id,scenario,is_suspicious",
                 "label_semantics": "generator-defined synthetic scenario flag",
                 "source_table": "iceberg.silver.transactions",
@@ -259,11 +260,11 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
             "experiment_name": EXPERIMENT_NAME,
             "model_family": "LogisticRegression",
             "model_variant": variant,
-                "customer_prefix": prefix or "all",
             "train_since": since,
             "threshold_policy": "validation FPR <= 0.10" if variant != "baseline" else "maximum validation F1",
             "threshold": threshold,
             "features": list(model_inputs),
+            "drift_reference": reference_distribution(validation_scores, X_validation.amount.to_numpy()),
             "customer_prefix": prefix,
             "excluded_fields": ["transaction_id", "customer_id", "scenario", "is_suspicious"],
             "label_semantics": "synthetic generator scenario; not verified fraud",

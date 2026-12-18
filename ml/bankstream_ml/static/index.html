@@ -22,6 +22,7 @@
           <button class="nav-item active" data-view="overview"><span class="nav-icon">◫</span>Overview</button>
           <button class="nav-item" data-view="data"><span class="nav-icon">⌁</span>Data engineering</button>
           <button class="nav-item" data-view="fraud"><span class="nav-icon">◎</span>Fraud monitoring</button>
+          <button class="nav-item" data-view="stream"><span class="nav-icon">◉</span>Live risk stream</button>
           <button class="nav-item" data-view="model"><span class="nav-icon">⌘</span>Model lab</button>
         </nav>
         <div class="sidebar-bottom">
@@ -90,6 +91,16 @@
               </form>
               <div id="score-result" class="score-result muted-result"><div class="result-icon">◎</div><strong>Ready to score</strong><p>Choose a queue row or enter a synthetic transaction.</p></div>
             </article>
+          </div>
+        </section>
+
+        <section class="view" id="view-stream">
+          <div class="page-heading"><div><div class="eyebrow">KAFKA · MODEL SERVING</div><h1>Live risk stream</h1><p>Durable Kafka scores and unlabeled distribution monitoring.</p></div><span class="status-badge" id="stream-status">Checking worker</span></div>
+          <div class="notice"><span>ⓘ</span><div><strong>Local streaming demo</strong><p>Scores are persisted before Kafka offsets are acknowledged. Drift measures score and amount distribution changes without fraud labels.</p></div></div>
+          <div class="metric-grid" id="stream-metrics"></div>
+          <div class="overview-grid">
+            <article class="panel span-2"><div class="panel-heading"><div><h2>Distribution drift</h2><p>PSI against the model validation reference</p></div></div><div id="stream-drift" class="serving-status"></div></article>
+            <article class="panel span-2"><div class="panel-heading"><div><h2>Recent stream scores</h2><p>Refreshes every five seconds while visible</p></div></div><div class="table-wrap"><table><thead><tr><th>Transaction</th><th>Customer</th><th>Amount</th><th>Risk score</th><th>Model flag</th></tr></thead><tbody id="stream-table"></tbody></table></div></article>
           </div>
         </section>
 

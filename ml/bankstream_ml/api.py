@@ -2,7 +2,9 @@
 
 import json
 import os
-from datetime import datetime
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
@@ -16,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from trino.dbapi import connect
 from bankstream_ml.features import RAW_FEATURES
 from bankstream_ml.history import HISTORY_FEATURES, history_features
+from bankstream_ml.drift import population_stability, reference_distribution
 
 MANIFEST_PATH = Path(os.getenv("M4_MODEL_MANIFEST", "/mlflow/active/manifest.json"))
 TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
@@ -23,6 +26,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 TRINO_HOST = os.getenv("TRINO_HOST", "trino")
 TRINO_PORT = int(os.getenv("TRINO_PORT", "8080"))
 TRINO_USER = os.getenv("TRINO_USER", "bankstream-dashboard")
+STREAM_DB = os.getenv("BANKSTREAM_STREAM_DB", "/stream-state/risk.sqlite")
 app = FastAPI(
     title="BankStream Synthetic Transaction Scoring API",
     version="1.0.0",
@@ -221,6 +225,52 @@ def risk_review(
         "threshold": threshold,
         "model_run_id": manifest["run_id"],
     }
+
+
+def stream_snapshot(limit: int) -> dict:
+    """Read the active model's durable stream scores without creating a database."""
+    if not Path(STREAM_DB).is_file():
+        return {"available": False, "items": [], "heartbeat": None}
+    run_id = app.state.manifest["run_id"]
+    try:
+        with closing(sqlite3.connect(f"file:{STREAM_DB}?mode=ro", uri=True, timeout=5)) as db:
+            db.row_factory = sqlite3.Row
+            heartbeat = db.execute("SELECT * FROM heartbeat WHERE id=1").fetchone()
+            rows = db.execute(
+                "SELECT transaction_id, customer_id, event_time, amount, currency, merchant_category, "
+                "country, risk_score, flagged, scored_at FROM scores WHERE model_run_id=? "
+                "ORDER BY scored_at DESC, event_ns DESC LIMIT ?", (run_id, limit),
+            ).fetchall()
+        return {"available": True, "items": [dict(row) for row in rows],
+                "heartbeat": dict(heartbeat) if heartbeat else None}
+    except sqlite3.Error as error:
+        raise HTTPException(status_code=503, detail="Stream state is temporarily unavailable") from error
+
+
+@app.get("/stream/alerts")
+def stream_alerts(limit: int = Query(default=100, ge=1, le=1000)) -> dict:
+    snapshot = stream_snapshot(limit)
+    heartbeat = snapshot["heartbeat"]
+    fresh = bool(heartbeat and heartbeat["model_run_id"] == app.state.manifest["run_id"] and
+                 (datetime.now(timezone.utc) - datetime.fromisoformat(heartbeat["updated_at"])).total_seconds() < 30)
+    return {**snapshot, "worker_healthy": fresh,
+            "flagged_count": sum(row["flagged"] for row in snapshot["items"])}
+
+
+@app.get("/stream/drift")
+def stream_drift(limit: int = Query(default=1000, ge=100, le=10000)) -> dict:
+    snapshot = stream_snapshot(limit)
+    reference = app.state.manifest.get("drift_reference")
+    rows = snapshot["items"]
+    if not reference or len(rows) < 100:
+        return {"available": False, "sample_count": len(rows),
+                "reason": "Need a validation reference and at least 100 scored events"}
+    current = reference_distribution([r["risk_score"] for r in rows], [r["amount"] for r in rows])
+    psi = {key: population_stability(reference[key], current[key]) for key in current}
+    return {"available": True, "sample_count": len(rows), "psi": psi,
+            "warning": any(value >= 0.25 for value in psi.values()),
+            "model_run_id": app.state.manifest["run_id"],
+            "interpretation": "Unlabeled distribution shift only; does not measure fraud accuracy"}
 
 
 @app.post("/score", response_model=ScoreResponse)

@@ -251,7 +251,7 @@ services:
       TRINO_HOST: trino
       TRINO_PORT: "8080"
     ports: ["127.0.0.1:8000:8000"]
-    volumes: ["mlflow-data:/mlflow:ro"]
+    volumes: ["mlflow-data:/mlflow:ro", "stream-state:/stream-state"]
     command: ["uvicorn", "bankstream_ml.api:app", "--host", "0.0.0.0", "--port", "8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
@@ -259,7 +259,24 @@ services:
       timeout: 5s
       retries: 15
     mem_limit: 1g
+  risk-stream:
+    build: {context: ., dockerfile: ml/Dockerfile}
+    platform: linux/arm64
+    profiles: ["risk-stream"]
+    restart: unless-stopped
+    depends_on:
+      model-api: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      M4_MODEL_MANIFEST: /mlflow/active/manifest.json
+      KAFKA_BOOTSTRAP_SERVERS: ${BANKSTREAM_KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_TOPIC: ${BANKSTREAM_KAFKA_TOPIC:-transactions}
+      BANKSTREAM_STREAM_DB: /stream-state/risk.sqlite
+    volumes: ["mlflow-data:/mlflow:ro", "stream-state:/stream-state"]
+    command: ["python", "-m", "bankstream_ml.stream_worker"]
 volumes:
+  stream-state:
   kafka-data:
   postgres-data:
   minio-data:

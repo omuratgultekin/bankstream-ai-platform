@@ -5,3 +5,4 @@ pytest==9.2.0
 scikit-learn==1.10.0
 trino==0.340.0
 uvicorn==0.56.0
+kafka-python==3.0.13
