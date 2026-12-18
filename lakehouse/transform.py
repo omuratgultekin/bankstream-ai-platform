@@ -125,10 +125,10 @@ def run_batch() -> dict[str, Any]:
         .config("spark.sql.catalog.iceberg.io-impl", "org.apache.iceberg.aws.s3.S3FileIO")
         .config("spark.sql.shuffle.partitions", "2")
     )
-    if storage_mode == "floci":
+    if storage_mode in local_s3_modes:
         builder = builder.config(
             "spark.sql.catalog.iceberg.client.region",
-            os.getenv("FLOCI_S3_REGION") or "us-east-1",
+            os.getenv("FLOCI_S3_REGION") or os.getenv("AWS_REGION") or "us-east-1",
         )
     if catalog_backend == "jdbc":
         postgres_url = (

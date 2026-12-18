@@ -12,3 +12,10 @@ def test_deterministic_and_unique():
 def test_scenario_labels_present():
     events = generate_transactions(1000, seed=42)
     assert {e["scenario"] for e in events} == {"normal", "suspicious"}
+
+
+def test_behavioral_profile_is_stable_across_batches():
+    events = generate_transactions(100, seed=73, profile="behavioral")
+    later = generate_transactions(40, seed=73, start_id=60, profile="behavioral")
+    assert events[60:] == later
+    assert events != generate_transactions(100, seed=73, profile="baseline")

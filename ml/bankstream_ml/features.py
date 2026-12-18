@@ -11,6 +11,7 @@ CATEGORICAL_FEATURES = ("currency", "merchant_category", "country")
 FORBIDDEN_FIELDS = frozenset(
     {"transaction_id", "customer_id", "scenario", "is_suspicious", "label", "target"}
 )
+RISK_NUMERIC_FEATURES = ("high_amount", "overnight", "online", "cross_border", "overnight_online")
 
 
 class TransactionFeatureBuilder(BaseEstimator, TransformerMixin):
@@ -58,3 +59,20 @@ class TransactionFeatureBuilder(BaseEstimator, TransformerMixin):
     def get_feature_names_out(self, input_features=None):
         check_is_fitted(self, "feature_names_in_")
         return np.asarray([*NUMERIC_FEATURES, *CATEGORICAL_FEATURES], dtype=object)
+
+
+class RiskFeatureBuilder(TransactionFeatureBuilder):
+    """Add interpretable nonlinear signals available at scoring time."""
+
+    def transform(self, X):
+        result = super().transform(X)
+        timestamp = pd.to_datetime(X["event_time"], utc=True, errors="raise")
+        result["high_amount"] = (pd.to_numeric(X["amount"]) > 500).astype(float)
+        result["overnight"] = (timestamp.dt.hour < 5).astype(float)
+        result["online"] = (result["merchant_category"] == "online").astype(float)
+        result["cross_border"] = (result["country"] != "gb").astype(float)
+        result["overnight_online"] = result["overnight"] * result["online"]
+        return result
+
+    def get_feature_names_out(self, input_features=None):
+        return np.asarray([*NUMERIC_FEATURES, *CATEGORICAL_FEATURES, *RISK_NUMERIC_FEATURES], dtype=object)

@@ -75,10 +75,10 @@
         </section>
 
         <section class="view" id="view-fraud">
-          <div class="page-heading"><div><div class="eyebrow">M4 · MODEL SCORING DEMO</div><h1>Fraud monitoring</h1><p>Review generator scenario flags and request an on-demand model score.</p></div><span class="status-badge warning"><i></i>Not real-time scoring</span></div>
-          <div class="notice warning-notice"><span>!</span><div><strong>Not a bank-grade fraud system</strong><p>The queue shows synthetic scenario labels. A model flag is a separate prediction. No Kafka consumer currently scores every incoming event.</p></div></div>
+          <div class="page-heading"><div><div class="eyebrow">M4 · MODEL SCORING DEMO</div><h1>Fraud monitoring</h1><p>Review model scores for recent Silver transactions and score individual inputs.</p></div><span class="status-badge warning"><i></i>On-demand scoring</span></div>
+          <div class="notice warning-notice"><span>!</span><div><strong>Not a bank-grade fraud system</strong><p>The review queue scores a bounded recent sample when opened or refreshed. Generator labels are separate from model predictions.</p></div></div>
           <div class="fraud-layout">
-            <article class="panel queue-panel"><div class="panel-heading"><div><h2>Scenario-flagged sample</h2><p>Generator labels from Silver · select a row to score it</p></div><span class="count-pill" id="queue-count">—</span></div><div class="table-wrap"><table><thead><tr><th>Transaction</th><th>Amount</th><th>Segment</th><th>Generator label</th><th></th></tr></thead><tbody id="fraud-table"><tr><td colspan="5" class="empty">Loading scenario sample…</td></tr></tbody></table></div></article>
+            <article class="panel queue-panel"><div class="panel-heading"><div><h2>Model risk review</h2><p>Recent Silver sample · sorted by model score</p></div><span class="count-pill" id="queue-count">—</span></div><div class="table-wrap"><table><thead><tr><th>Transaction</th><th>Amount</th><th>Risk score</th><th>Model flag</th><th></th></tr></thead><tbody id="fraud-table"><tr><td colspan="5" class="empty">Loading scored sample…</td></tr></tbody></table></div></article>
             <article class="panel score-panel"><div class="panel-heading"><div><h2>Score a transaction</h2><p>Uses the loaded M4 model via FastAPI</p></div><span class="api-chip">POST /score</span></div>
               <form id="score-form" class="score-form">
                 <label>Event time<input name="event_time" type="datetime-local" required /></label>

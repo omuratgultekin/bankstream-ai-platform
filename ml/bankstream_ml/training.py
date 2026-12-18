@@ -21,6 +21,7 @@ from sklearn.metrics import (
     precision_recall_curve,
     precision_score,
     recall_score,
+    roc_curve,
 )
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -30,6 +31,8 @@ from bankstream_ml.features import (
     CATEGORICAL_FEATURES,
     NUMERIC_FEATURES,
     RAW_FEATURES,
+    RISK_NUMERIC_FEATURES,
+    RiskFeatureBuilder,
     TransactionFeatureBuilder,
 )
 
@@ -65,17 +68,20 @@ def chronological_split(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame
     return train, validation, test
 
 
-def build_model() -> Pipeline:
+def build_model(variant: str = "baseline") -> Pipeline:
+    if variant not in {"baseline", "behavioral"}:
+        raise ValueError("Unknown model variant")
+    numeric = (*NUMERIC_FEATURES, *RISK_NUMERIC_FEATURES) if variant == "behavioral" else NUMERIC_FEATURES
     preprocessor = ColumnTransformer(
         [
-            ("numeric", StandardScaler(), list(NUMERIC_FEATURES)),
+            ("numeric", StandardScaler(), list(numeric)),
             ("categorical", OneHotEncoder(handle_unknown="ignore"), list(CATEGORICAL_FEATURES)),
         ],
         remainder="drop",
     )
     return Pipeline(
         [
-            ("features", TransactionFeatureBuilder()),
+            ("features", RiskFeatureBuilder() if variant == "behavioral" else TransactionFeatureBuilder()),
             ("preprocessor", preprocessor),
             ("classifier", LogisticRegression(max_iter=1000, class_weight="balanced", random_state=42)),
         ]
@@ -89,6 +95,17 @@ def choose_threshold(y_true, probabilities) -> tuple[float, float]:
     f1 = 2 * precision[:-1] * recall[:-1] / np.maximum(precision[:-1] + recall[:-1], 1e-12)
     best = int(np.argmax(f1))
     return float(thresholds[best]), float(f1[best])
+
+
+def choose_threshold_at_fpr(y_true, probabilities, max_fpr: float = 0.10) -> float:
+    """Select maximum validation recall under a false-positive budget."""
+    if not 0 <= max_fpr <= 1 or len(np.unique(y_true)) != 2:
+        raise ValueError("A valid FPR budget and both label classes are required")
+    fpr, recall, thresholds = roc_curve(y_true, probabilities, drop_intermediate=False)
+    eligible = np.flatnonzero(fpr <= max_fpr)
+    best = eligible[np.argmax(recall[eligible])]
+    threshold = float(thresholds[best])
+    return threshold if np.isfinite(threshold) else float(np.nextafter(np.max(probabilities), np.inf))
 
 
 def binary_metrics(y_true, probabilities, threshold) -> dict[str, float]:
@@ -131,6 +148,10 @@ def read_silver() -> pd.DataFrame:
 
 def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -> dict:
     frame = read_silver() if frame is None else frame.copy()
+    variant = os.getenv("BANKSTREAM_MODEL_VARIANT", "baseline")
+    since = os.getenv("BANKSTREAM_TRAIN_SINCE")
+    if since:
+        frame = frame[pd.to_datetime(frame.event_time, utc=True) >= pd.to_datetime(since, utc=True)].copy()
     manifest_path = manifest_path or os.getenv("M4_MODEL_MANIFEST", DEFAULT_MANIFEST)
     required = {"transaction_id", "event_time", "amount", "currency", "merchant_category", "country", "is_suspicious"}
     missing = required - set(frame.columns)
@@ -155,9 +176,13 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
     if np.unique(y_validation).size != 2 or np.unique(y_test).size != 2:
         raise ValueError("Validation and test windows must each contain both label classes")
 
-    model = build_model().fit(X_train, y_train)
+    model = build_model(variant).fit(X_train, y_train)
     validation_scores = model.predict_proba(X_validation)[:, 1]
-    threshold, validation_f1 = choose_threshold(y_validation, validation_scores)
+    if variant == "behavioral":
+        threshold = choose_threshold_at_fpr(y_validation, validation_scores)
+        validation_f1 = float(f1_score(y_validation, validation_scores >= threshold))
+    else:
+        threshold, validation_f1 = choose_threshold(y_validation, validation_scores)
     test_scores = model.predict_proba(X_test)[:, 1]
     test_metrics = binary_metrics(y_test, test_scores, threshold)
     latency_samples = []
@@ -181,7 +206,9 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
                 "regularization_C": 1.0,
                 "class_weight": "balanced",
                 "time_split": "60/20/20 chronological by event_time",
-                "threshold_selection": "maximum validation F1",
+                "threshold_selection": "maximum recall at validation FPR <= 0.10" if variant == "behavioral" else "maximum validation F1",
+                "model_variant": variant,
+                "train_since": since or "all Silver",
                 "feature_fields": ",".join(RAW_FEATURES),
                 "excluded_fields": "transaction_id,customer_id,scenario,is_suspicious",
                 "label_semantics": "generator-defined synthetic scenario flag",
@@ -207,7 +234,7 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
             sk_model=model,
             name=MODEL_NAME,
             signature=signature,
-            skops_trusted_types=["bankstream_ml.features.TransactionFeatureBuilder"],
+            skops_trusted_types=["bankstream_ml.features.TransactionFeatureBuilder", "bankstream_ml.features.RiskFeatureBuilder"],
         )
         run_id = run.info.run_id
         manifest = {
@@ -215,6 +242,9 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
             "run_id": run_id,
             "experiment_name": EXPERIMENT_NAME,
             "model_family": "LogisticRegression",
+            "model_variant": variant,
+            "train_since": since,
+            "threshold_policy": "validation FPR <= 0.10" if variant == "behavioral" else "maximum validation F1",
             "threshold": threshold,
             "features": list(RAW_FEATURES),
             "excluded_fields": ["transaction_id", "customer_id", "scenario", "is_suspicious"],

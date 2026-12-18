@@ -4,6 +4,10 @@
 
 > This is an independent portfolio implementation using deterministic synthetic data. It is not a production banking system. Scenario flags are not verified fraud, and no bank deployment or fraud reduction is claimed.
 
+## Portfolio walkthrough
+
+See the [model improvement comparison](docs/model-improvement.md) for current results. See the [local deployment results](docs/local-behavioral-run.md) and [behavioral evaluation results](docs/behavioral-evaluation.md) for the more difficult synthetic profile. Explore the [five-to-ten-minute demo](docs/portfolio-demo.md), [improvement plan](docs/improvement-plan.md) and [message reliability notes](docs/reliability.md). With a populated Silver table, start the console with `./scripts/demo-local.sh`.
+
 ## Architecture
 
 ![BankStream AI end-to-end architecture](docs/images/bankstream-architecture.svg)
@@ -67,7 +71,7 @@ The acceptance dataset contained **1,000** Silver transactions with **1,000 uniq
 
 Detailed run logs: [M1](docs/m1-acceptance-results.md) · [M2](docs/m2-acceptance-results.md) · [M3](docs/m3-acceptance-results.md) · [M4](docs/m4-acceptance-results.md).
 
-M4 uses the 1,000-row Silver sample. The saved model's test metrics were precision **1.00**, recall **1.00**, average precision **1.00**, and false-positive rate **0.00** on a 200-row chronological holdout. These unusually clean scores reflect the generator's amount-based label rules and are **not evidence of real-world fraud detection**. The model/API timing and full acceptance output are in the M4 results log.
+The historical M4 baseline used the 1,000-row Silver sample. The saved model's test metrics were precision **1.00**, recall **1.00**, average precision **1.00**, and false-positive rate **0.00** on a 200-row chronological holdout. These unusually clean scores reflect the generator's amount-based label rules and are **not evidence of real-world fraud detection**. The model/API timing and full acceptance output are in the M4 results log.
 
 ## Engineering decisions and lessons
 

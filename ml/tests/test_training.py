@@ -61,3 +61,24 @@ def test_validation_threshold_and_binary_metrics():
     assert metrics["precision"] == 1.0
     assert metrics["recall"] == 1.0
     assert metrics["false_positive_rate"] == 0.0
+
+
+def test_behavioral_features_use_only_available_inputs():
+    from bankstream_ml.features import RISK_NUMERIC_FEATURES, RiskFeatureBuilder
+
+    rows = sample_frame(3).loc[:, RAW_FEATURES]
+    features = RiskFeatureBuilder().fit_transform(rows)
+    assert set(RISK_NUMERIC_FEATURES).issubset(features.columns)
+    assert np.isfinite(features.loc[:, list(RISK_NUMERIC_FEATURES)]).all().all()
+    with pytest.raises(ValueError, match="Leakage fields"):
+        RiskFeatureBuilder().fit(rows.assign(is_suspicious=[0, 1, 0]))
+
+
+def test_threshold_respects_validation_false_positive_budget():
+    from bankstream_ml.training import choose_threshold_at_fpr
+
+    labels = np.array([0, 0, 0, 0, 1, 1])
+    scores = np.array([0.1, 0.2, 0.3, 0.8, 0.7, 0.9])
+    threshold = choose_threshold_at_fpr(labels, scores, max_fpr=0.0)
+    assert not ((scores >= threshold) & (labels == 0)).any()
+    assert ((scores >= threshold) & (labels == 1)).any()

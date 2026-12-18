@@ -202,12 +202,23 @@ async function loadDataView() {
 }
 async function loadFraudView() {
   try {
-    const result = await getJson('/dashboard/transactions?limit=100&scenario_flagged=true');
+    const result = await getJson('/dashboard/risk-review?limit=100');
     state.flagged = result.items;
-    $('#queue-count').textContent = `${number(result.count)} sample rows`;
-    transactionRows(result.items, '#fraud-table', { fraud: true });
+    $('#queue-count').textContent = `${number(result.flagged_count)} / ${number(result.sample_count)} flagged`;
+    $('#fraud-table').innerHTML = result.items.map((row) => {
+      const id = escapeHtml(row.transaction_id);
+      return `<tr><td class="id-cell">${id}</td><td class="amount-cell">${number(row.amount, 2)} ${escapeHtml(row.currency)}</td><td>${number(row.risk_score, 3)}</td><td>${row.flagged_by_model ? 'Flagged' : 'Below threshold'}</td><td><button class="row-button" data-score-id="${id}">Review</button></td></tr>`;
+    }).join('') || '<tr><td colspan="5" class="empty">No Silver transactions found.</td></tr>';
   } catch (error) { setError(error.message); }
 }
+
+// Refresh only while the review screen is visible.
+let riskRefreshPending = false;
+setInterval(async () => {
+  if (document.hidden || !$('#view-fraud').classList.contains('active') || riskRefreshPending) return;
+  riskRefreshPending = true;
+  try { await loadFraudView(); } finally { riskRefreshPending = false; }
+}, 30000);
 async function loadModelView() {
   try { state.model = await getJson('/model-info'); renderModelPage(state.model); }
   catch (error) { setError(error.message); }
@@ -251,6 +262,9 @@ async function refreshAll() {
     $('#api-status').innerHTML = `<i></i>API healthy · ${escapeHtml(String(health.model_run_id || '').slice(0, 8))}`;
     $('#api-status').className = 'status-badge';
     await loadOverview();
+    if ($('#view-fraud').classList.contains('active')) await loadFraudView();
+    if ($('#view-data').classList.contains('active')) await loadDataView();
+    if ($('#view-model').classList.contains('active')) await loadModelView();
   } catch (error) {
     state.api = false;
     $('#api-status').className = 'status-badge warning'; $('#api-status').innerHTML = '<i></i>Service unavailable';

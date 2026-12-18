@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from trino.dbapi import connect
+from bankstream_ml.features import RAW_FEATURES
 
 MANIFEST_PATH = Path(os.getenv("M4_MODEL_MANIFEST", "/mlflow/active/manifest.json"))
 TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
@@ -163,6 +164,41 @@ def dashboard_transactions(
         f"{flagged_filter}ORDER BY event_time DESC, transaction_id LIMIT {limit}"
     )
     return {"items": rows, "count": len(rows)}
+
+
+@app.get("/dashboard/risk-review")
+def risk_review(
+    limit: int = Query(default=100, ge=1, le=200),
+    flagged_only: bool = False,
+) -> dict:
+    """Score a bounded recent Silver sample using the currently loaded model."""
+    if not hasattr(app.state, "model"):
+        raise HTTPException(status_code=503, detail="Model is not loaded")
+    rows = query_silver(
+        "SELECT transaction_id, event_time, amount, currency, merchant_category, country, "
+        "is_suspicious FROM iceberg.silver.transactions "
+        f"ORDER BY event_time DESC, transaction_id LIMIT {limit}"
+    )
+    manifest = app.state.manifest
+    threshold = float(manifest["threshold"])
+    if rows:
+        frame = pd.DataFrame(rows).loc[:, list(RAW_FEATURES)]
+        try:
+            scores = app.state.model.predict_proba(frame)[:, 1]
+        except (TypeError, ValueError) as error:
+            raise HTTPException(status_code=503, detail="Unable to score Silver sample") from error
+        for row, probability in zip(rows, scores, strict=True):
+            row["risk_score"] = float(probability)
+            row["flagged_by_model"] = bool(probability >= threshold)
+    flagged_count = sum(row["flagged_by_model"] for row in rows)
+    items = [row for row in rows if row["flagged_by_model"]] if flagged_only else rows
+    return {
+        "items": sorted(items, key=lambda row: row["risk_score"], reverse=True),
+        "sample_count": len(rows),
+        "flagged_count": flagged_count,
+        "threshold": threshold,
+        "model_run_id": manifest["run_id"],
+    }
 
 
 @app.post("/score", response_model=ScoreResponse)
