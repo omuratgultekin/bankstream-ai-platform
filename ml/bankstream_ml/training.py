@@ -33,8 +33,11 @@ from bankstream_ml.features import (
     RAW_FEATURES,
     RISK_NUMERIC_FEATURES,
     RiskFeatureBuilder,
+    HistoryRiskFeatureBuilder,
     TransactionFeatureBuilder,
 )
+
+from bankstream_ml.history import HISTORY_FEATURES, history_features
 
 EXPERIMENT_NAME = "bankstream-synthetic-transaction-risk"
 MODEL_NAME = "transaction-risk-baseline"
@@ -69,9 +72,11 @@ def chronological_split(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame
 
 
 def build_model(variant: str = "baseline") -> Pipeline:
-    if variant not in {"baseline", "behavioral"}:
+    if variant not in {"baseline", "behavioral", "history"}:
         raise ValueError("Unknown model variant")
-    numeric = (*NUMERIC_FEATURES, *RISK_NUMERIC_FEATURES) if variant == "behavioral" else NUMERIC_FEATURES
+    numeric = NUMERIC_FEATURES if variant == "baseline" else (*NUMERIC_FEATURES, *RISK_NUMERIC_FEATURES)
+    if variant == "history":
+        numeric = (*numeric, *HISTORY_FEATURES)
     preprocessor = ColumnTransformer(
         [
             ("numeric", StandardScaler(), list(numeric)),
@@ -81,7 +86,7 @@ def build_model(variant: str = "baseline") -> Pipeline:
     )
     return Pipeline(
         [
-            ("features", RiskFeatureBuilder() if variant == "behavioral" else TransactionFeatureBuilder()),
+            ("features", HistoryRiskFeatureBuilder() if variant == "history" else RiskFeatureBuilder() if variant == "behavioral" else TransactionFeatureBuilder()),
             ("preprocessor", preprocessor),
             ("classifier", LogisticRegression(max_iter=1000, class_weight="balanced", random_state=42)),
         ]
@@ -135,7 +140,7 @@ def read_silver() -> pd.DataFrame:
     try:
         cursor = connection.cursor()
         cursor.execute(
-            "SELECT transaction_id, event_time, amount, currency, merchant_category, country, "
+            "SELECT transaction_id, customer_id, event_time, amount, currency, merchant_category, country, "
             "is_suspicious FROM iceberg.silver.transactions "
             "ORDER BY event_time, transaction_id"
         )
@@ -152,6 +157,10 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
     since = os.getenv("BANKSTREAM_TRAIN_SINCE")
     if since:
         frame = frame[pd.to_datetime(frame.event_time, utc=True) >= pd.to_datetime(since, utc=True)].copy()
+    prefix = os.getenv("BANKSTREAM_CUSTOMER_PREFIX")
+    if prefix:
+        frame = frame[frame.customer_id.astype(str).str.startswith(prefix)].copy()
+    frame = frame.reset_index(drop=True)
     manifest_path = manifest_path or os.getenv("M4_MODEL_MANIFEST", DEFAULT_MANIFEST)
     required = {"transaction_id", "event_time", "amount", "currency", "merchant_category", "country", "is_suspicious"}
     missing = required - set(frame.columns)
@@ -166,10 +175,16 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
     if frame.is_suspicious.nunique() != 2:
         raise ValueError("Silver data must contain both synthetic label classes")
 
+    model_inputs = RAW_FEATURES
+    if variant == "history":
+        if "customer_id" not in frame or frame.customer_id.isna().any():
+            raise ValueError("History training requires non-null customer IDs")
+        frame[list(HISTORY_FEATURES)] = history_features(frame, frame)
+        model_inputs = (*RAW_FEATURES, *HISTORY_FEATURES)
     train_frame, validation_frame, test_frame = chronological_split(frame)
-    X_train = train_frame.loc[:, RAW_FEATURES]
-    X_validation = validation_frame.loc[:, RAW_FEATURES]
-    X_test = test_frame.loc[:, RAW_FEATURES]
+    X_train = train_frame.loc[:, model_inputs]
+    X_validation = validation_frame.loc[:, model_inputs]
+    X_test = test_frame.loc[:, model_inputs]
     y_train = train_frame.is_suspicious.to_numpy()
     y_validation = validation_frame.is_suspicious.to_numpy()
     y_test = test_frame.is_suspicious.to_numpy()
@@ -178,7 +193,7 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
 
     model = build_model(variant).fit(X_train, y_train)
     validation_scores = model.predict_proba(X_validation)[:, 1]
-    if variant == "behavioral":
+    if variant in {"behavioral", "history"}:
         threshold = choose_threshold_at_fpr(y_validation, validation_scores)
         validation_f1 = float(f1_score(y_validation, validation_scores >= threshold))
     else:
@@ -206,8 +221,9 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
                 "regularization_C": 1.0,
                 "class_weight": "balanced",
                 "time_split": "60/20/20 chronological by event_time",
-                "threshold_selection": "maximum recall at validation FPR <= 0.10" if variant == "behavioral" else "maximum validation F1",
+                "threshold_selection": "maximum recall at validation FPR <= 0.10" if variant != "baseline" else "maximum validation F1",
                 "model_variant": variant,
+                "customer_prefix": prefix or "all",
                 "train_since": since or "all Silver",
                 "feature_fields": ",".join(RAW_FEATURES),
                 "excluded_fields": "transaction_id,customer_id,scenario,is_suspicious",
@@ -234,7 +250,7 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
             sk_model=model,
             name=MODEL_NAME,
             signature=signature,
-            skops_trusted_types=["bankstream_ml.features.TransactionFeatureBuilder", "bankstream_ml.features.RiskFeatureBuilder"],
+            skops_trusted_types=["bankstream_ml.features.TransactionFeatureBuilder", "bankstream_ml.features.RiskFeatureBuilder", "bankstream_ml.features.HistoryRiskFeatureBuilder"],
         )
         run_id = run.info.run_id
         manifest = {
@@ -243,10 +259,12 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
             "experiment_name": EXPERIMENT_NAME,
             "model_family": "LogisticRegression",
             "model_variant": variant,
+                "customer_prefix": prefix or "all",
             "train_since": since,
-            "threshold_policy": "validation FPR <= 0.10" if variant == "behavioral" else "maximum validation F1",
+            "threshold_policy": "validation FPR <= 0.10" if variant != "baseline" else "maximum validation F1",
             "threshold": threshold,
-            "features": list(RAW_FEATURES),
+            "features": list(model_inputs),
+            "customer_prefix": prefix,
             "excluded_fields": ["transaction_id", "customer_id", "scenario", "is_suspicious"],
             "label_semantics": "synthetic generator scenario; not verified fraud",
             "split": {

@@ -37,7 +37,10 @@ def write_valid(batch, batch_id):
     if before_write_delay > 0 and batch_id == 0:
         print(f"BANKSTREAM_TEST_BATCH_PRE_WRITE_PAUSE batch_id={batch_id} seconds={before_write_delay}", flush=True)
         time.sleep(before_write_delay)
-    (batch.withColumn("_ingest_batch_id", F.lit(batch_id)).write.mode("overwrite").partitionBy("event_date").parquet(f"{bronze_path.rstrip('/')}/batch_id={batch_id}"))
+    # Bound output files per date for the local object store. The upstream
+    # state-store partition count remains unchanged for checkpoint compatibility.
+    (batch.withColumn("_ingest_batch_id", F.lit(batch_id)).repartition(2, "event_date")
+     .write.mode("overwrite").partitionBy("event_date").parquet(f"{bronze_path.rstrip('/')}/batch_id={batch_id}"))
     after_write_delay = float(os.getenv("BANKSTREAM_TEST_BATCH_DELAY_AFTER_WRITE_SECONDS", "0"))
     if after_write_delay > 0 and batch_id == 0:
         print(f"BANKSTREAM_TEST_BATCH_POST_WRITE_PAUSE batch_id={batch_id} seconds={after_write_delay}", flush=True)

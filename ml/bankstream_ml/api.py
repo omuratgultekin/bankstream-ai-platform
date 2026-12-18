@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from trino.dbapi import connect
 from bankstream_ml.features import RAW_FEATURES
+from bankstream_ml.history import HISTORY_FEATURES, history_features
 
 MANIFEST_PATH = Path(os.getenv("M4_MODEL_MANIFEST", "/mlflow/active/manifest.json"))
 TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
@@ -67,10 +68,31 @@ class TransactionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     event_time: datetime
+    customer_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
     amount: float = Field(gt=0, le=1_000_000)
     currency: str = Field(min_length=3, max_length=3)
     merchant_category: Literal["grocery", "travel", "fuel", "online", "utilities"]
     country: Literal["GB", "IE", "FR", "DE"]
+
+
+def scoring_frame(rows: list[dict]) -> pd.DataFrame:
+    """Resolve history only for models trained with point-in-time aggregates."""
+    frame = pd.DataFrame(rows)
+    if app.state.manifest.get("model_variant") != "history":
+        return frame.loc[:, list(RAW_FEATURES)]
+    if "customer_id" not in frame or frame.customer_id.isna().any() or (frame.customer_id == "").any():
+        raise HTTPException(status_code=422, detail="customer_id is required for the history model")
+    times = pd.to_datetime(frame.event_time, utc=True, format="mixed")
+    start = (times.min() - pd.Timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S.%f")
+    end = times.max().strftime("%Y-%m-%d %H:%M:%S.%f")
+    ids = ",".join("'" + str(value).replace("'", "''") + "'" for value in frame.customer_id.unique())
+    history = query_silver(
+        "SELECT customer_id, event_time, amount, currency, country FROM iceberg.silver.transactions "
+        f"WHERE customer_id IN ({ids}) AND event_time >= TIMESTAMP '{start}' "
+        f"AND event_time < TIMESTAMP '{end}'"
+    )
+    aggregates = history_features(frame, pd.DataFrame(history, columns=["customer_id", "event_time", "amount", "currency", "country"]))
+    return pd.concat([frame.loc[:, list(RAW_FEATURES)], aggregates], axis=1)
 
 
 class ScoreResponse(BaseModel):
@@ -159,7 +181,7 @@ def dashboard_transactions(
     """List recent demo transactions, optionally limited to generator scenario flags."""
     flagged_filter = "WHERE is_suspicious = true " if scenario_flagged else ""
     rows = query_silver(
-        "SELECT transaction_id, event_time, amount, currency, merchant_category, country, "
+        "SELECT transaction_id, customer_id, event_time, amount, currency, merchant_category, country, "
         "scenario, is_suspicious FROM iceberg.silver.transactions "
         f"{flagged_filter}ORDER BY event_time DESC, transaction_id LIMIT {limit}"
     )
@@ -175,14 +197,14 @@ def risk_review(
     if not hasattr(app.state, "model"):
         raise HTTPException(status_code=503, detail="Model is not loaded")
     rows = query_silver(
-        "SELECT transaction_id, event_time, amount, currency, merchant_category, country, "
+        "SELECT transaction_id, customer_id, event_time, amount, currency, merchant_category, country, "
         "is_suspicious FROM iceberg.silver.transactions "
         f"ORDER BY event_time DESC, transaction_id LIMIT {limit}"
     )
     manifest = app.state.manifest
     threshold = float(manifest["threshold"])
     if rows:
-        frame = pd.DataFrame(rows).loc[:, list(RAW_FEATURES)]
+        frame = scoring_frame(rows)
         try:
             scores = app.state.model.predict_proba(frame)[:, 1]
         except (TypeError, ValueError) as error:
@@ -205,7 +227,7 @@ def risk_review(
 def score(transaction: TransactionRequest) -> ScoreResponse:
     if not hasattr(app.state, "model"):
         raise HTTPException(status_code=503, detail="Model is not loaded")
-    frame = pd.DataFrame([transaction.model_dump()])
+    frame = scoring_frame([transaction.model_dump()])
     try:
         probability = float(app.state.model.predict_proba(frame)[0, 1])
     except (TypeError, ValueError) as error:

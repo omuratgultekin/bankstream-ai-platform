@@ -82,3 +82,19 @@ def test_threshold_respects_validation_false_positive_budget():
     threshold = choose_threshold_at_fpr(labels, scores, max_fpr=0.0)
     assert not ((scores >= threshold) & (labels == 0)).any()
     assert ((scores >= threshold) & (labels == 1)).any()
+
+
+def test_history_is_strictly_past_and_currency_scoped():
+    from bankstream_ml.history import history_features
+
+    rows = pd.DataFrame([
+        {"customer_id": "H1", "event_time": "2025-01-01T00:00:00Z", "amount": 10, "currency": "GBP", "country": "GB"},
+        {"customer_id": "H1", "event_time": "2025-01-02T00:00:00Z", "amount": 20, "currency": "GBP", "country": "FR"},
+        {"customer_id": "H1", "event_time": "2025-01-02T00:00:00Z", "amount": 30, "currency": "GBP", "country": "GB"},
+        {"customer_id": "H1", "event_time": "2025-01-03T00:00:00Z", "amount": 40, "currency": "EUR", "country": "GB"},
+    ])
+    features = history_features(rows, rows)
+    assert features.history_count_7d.tolist() == [0, 1, 1, 0]
+    assert features.history_new_country.tolist() == [0, 1, 0, 0]
+    assert features.history_count_24h.tolist() == [0, 1, 1, 0]
+    assert history_features(rows.iloc[[0]], rows.iloc[1:]).history_count_7d.iloc[0] == 0

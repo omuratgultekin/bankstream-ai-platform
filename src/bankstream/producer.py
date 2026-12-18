@@ -50,7 +50,7 @@ def main():
     parser.add_argument("--count", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--start-id", type=int, default=0)
-    parser.add_argument("--profile", choices=["baseline", "behavioral"], default="baseline")
+    parser.add_argument("--profile", choices=["baseline", "behavioral", "history"], default="baseline")
     parser.add_argument("--malformed", type=int, default=0, help="Append this many intentionally invalid JSON records")
     parser.add_argument("--sqs-queue-url", default=os.getenv("SQS_QUEUE_URL"), help="Optional SQS queue for an additional copy of each event")
     parser.add_argument("--sqs-endpoint-url", default=os.getenv("SQS_ENDPOINT_URL"), help="Optional SQS endpoint, such as Floci's local API")

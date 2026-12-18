@@ -227,8 +227,9 @@ function selectedRow(transactionId) {
   const row = [...state.flagged, ...state.transactions, ...state.dataRows].find((item) => item.transaction_id === transactionId);
   if (!row) return;
   const form = $('#score-form');
+  form.elements.customer_id.value = row.customer_id || '';
   const eventDate = new Date(row.event_time);
-  form.elements.event_time.value = new Date(eventDate.getTime() - eventDate.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  form.elements.event_time.value = new Date(eventDate.getTime() - eventDate.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
   form.elements.amount.value = Number(row.amount).toFixed(2);
   form.elements.currency.value = row.currency;
   form.elements.country.value = row.country;
@@ -239,6 +240,7 @@ async function scoreTransaction(event) {
   event.preventDefault();
   const form = event.currentTarget;
   const body = Object.fromEntries(new FormData(form).entries());
+  if (!body.customer_id) delete body.customer_id;
   body.event_time = new Date(body.event_time).toISOString();
   body.amount = Number(body.amount);
   const button = $('#score-button'); button.disabled = true; button.textContent = 'Scoring…';

@@ -4,6 +4,10 @@
 
 > This is an independent portfolio implementation using deterministic synthetic data. It is not a production banking system. Scenario flags are not verified fraud, and no bank deployment or fraud reduction is claimed.
 
+## Customer history features
+
+The optional history model uses strictly prior customer activity. See the [feature definitions, comparison and local workflow](docs/customer-history.md).
+
 ## Portfolio walkthrough
 
 See the [model improvement comparison](docs/model-improvement.md) for current results. See the [local deployment results](docs/local-behavioral-run.md) and [behavioral evaluation results](docs/behavioral-evaluation.md) for the more difficult synthetic profile. Explore the [five-to-ten-minute demo](docs/portfolio-demo.md), [improvement plan](docs/improvement-plan.md) and [message reliability notes](docs/reliability.md). With a populated Silver table, start the console with `./scripts/demo-local.sh`.

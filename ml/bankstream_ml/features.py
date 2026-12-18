@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+from bankstream_ml.history import HISTORY_FEATURES
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.utils.validation import check_is_fitted
 
@@ -76,3 +77,24 @@ class RiskFeatureBuilder(TransactionFeatureBuilder):
 
     def get_feature_names_out(self, input_features=None):
         return np.asarray([*NUMERIC_FEATURES, *CATEGORICAL_FEATURES, *RISK_NUMERIC_FEATURES], dtype=object)
+
+
+class HistoryRiskFeatureBuilder(RiskFeatureBuilder):
+    """Consume point-in-time aggregates prepared by the shared history module."""
+
+    def fit(self, X, y=None):
+        missing = set(HISTORY_FEATURES) - set(X.columns)
+        if missing:
+            raise ValueError(f"Missing history features: {sorted(missing)}")
+        return super().fit(X, y)
+
+    def transform(self, X):
+        result = super().transform(X)
+        for column in HISTORY_FEATURES:
+            result[column] = pd.to_numeric(X[column], errors="raise").astype(float)
+        if not np.isfinite(result.loc[:, list(HISTORY_FEATURES)].to_numpy()).all():
+            raise ValueError("History features must be finite")
+        return result
+
+    def get_feature_names_out(self, input_features=None):
+        return np.asarray([*super().get_feature_names_out(), *HISTORY_FEATURES], dtype=object)

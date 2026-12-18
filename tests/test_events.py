@@ -19,3 +19,9 @@ def test_behavioral_profile_is_stable_across_batches():
     later = generate_transactions(40, seed=73, start_id=60, profile="behavioral")
     assert events[60:] == later
     assert events != generate_transactions(100, seed=73, profile="baseline")
+
+
+def test_history_profile_reproducible():
+    events = generate_transactions(80, seed=91, profile="history")
+    assert events[60:] == generate_transactions(20, seed=91, start_id=60, profile="history")
+    assert all(row["customer_id"].startswith("H") for row in events)
