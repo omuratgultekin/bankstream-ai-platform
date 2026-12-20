@@ -10,6 +10,31 @@
 
 Kafka scoring, durable local scores and PSI monitoring are available through the optional risk-stream profile. See the [run guide](docs/live-risk-stream.md), [demo video](docs/videos/bankstream-live-risk-demo.mp4) and [live console screenshot](docs/images/demo/stream.png).
 
+## 35-second demo
+
+[Watch the local demo](docs/videos/bankstream-live-risk-demo.mp4) for the pipeline, scoring console and live stream. In a running local stack, open the Live Stream view and select **Details** for a flagged transaction to see its event time, stored score time, latest review and SHAP contributions.
+
+![Synthetic transaction detail with model score, event timeline and SHAP contributions](docs/images/demo/transaction-detail.jpg)
+
+## Risk operations and observability
+
+The local review queue supports auditable status changes and linear SHAP explanations. Optional Prometheus and Grafana monitoring and a replay recovery check are available. See the [operations guide](docs/security-observability-operations.md) for setup and security boundaries.
+
+See the [local performance and recovery report](docs/risk-stream-performance.md) for Kafka-to-score latency and restart evidence.
+
+The [offline AWS rollout plan](docs/aws-offline-plan.md) describes the existing Terraform scope and remaining deployment work. No AWS resources are deployed by these checks.
+
+## Model acceptance
+
+A candidate replaces the active model only when precision and recall both meet or exceed the active model on the same chronological evaluation rows. Each model uses its saved threshold. The decision is recorded in MLflow.
+
+| Local comparison on 2,410 synthetic transactions | Precision | Recall |
+|---|---:|---:|
+| Active history model | 18.26% | 26.64% |
+| Retrained history candidate | 18.26% | 26.64% |
+
+The candidate met the gate on a temporary copy of the active manifest. The comparison produced equal scores on synthetic scenario labels and kept the serving run in place. See the [acceptance policy](docs/security-observability-operations.md#model-acceptance).
+
 ## Customer history features
 
 The optional history model uses strictly prior customer activity. See the [feature definitions, comparison and local workflow](docs/customer-history.md).

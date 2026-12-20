@@ -6,9 +6,9 @@
     <meta name="theme-color" content="#0b1220" />
     <meta name="description" content="BankStream AI synthetic transaction analytics and model scoring demo." />
     <title>BankStream AI · Risk & Data Console</title>
-    <link rel="stylesheet" href="/assets/app.css" />
+    <link rel="stylesheet" href="/assets/app.css?v=transaction-detail" />
     <link rel="stylesheet" href="/assets/interactions.css" />
-    <script defer src="/assets/app.js"></script>
+    <script defer src="/assets/app.js?v=transaction-detail"></script>
   </head>
   <body>
     <div class="app-shell">
@@ -36,7 +36,7 @@
       <main class="main-content">
         <header class="topbar">
           <div class="breadcrumb">BankStream AI <span>/</span> <b id="crumb">Overview</b></div>
-          <div class="top-meta"><span class="demo-pill">SYNTHETIC DATA · PORTFOLIO DEMO</span><button class="icon-button" id="refresh" aria-label="Refresh dashboard" title="Refresh">↻</button></div>
+          <div class="top-meta"><span class="demo-pill">SYNTHETIC DATA · PORTFOLIO DEMO</span><button class="icon-button" id="security-settings" title="Access settings" aria-label="Access settings">⚿</button><button class="icon-button" id="refresh" aria-label="Refresh dashboard" title="Refresh">↻</button></div>
         </header>
 
         <section class="view active" id="view-overview">
@@ -99,6 +99,10 @@
           <div class="notice"><span>ⓘ</span><div><strong>Local streaming demo</strong><p>Scores are persisted before Kafka offsets are acknowledged. Drift measures score and amount distribution changes without fraud labels.</p></div></div>
           <div class="metric-grid" id="stream-metrics"></div>
           <div class="overview-grid">
+            <article class="panel span-2"><div class="panel-heading"><div><h2>Fraud alert queue</h2><p>Review model flags and inspect their log-odds explanations</p></div></div>
+              <div class="table-wrap"><table><thead><tr><th>Transaction</th><th>Risk</th><th>Status</th><th>Action</th></tr></thead><tbody id="alert-queue"></tbody></table></div>
+              <div id="alert-explanation" class="serving-status"></div>
+            </article>
             <article class="panel span-2"><div class="panel-heading"><div><h2>Distribution drift</h2><p>PSI against the model validation reference</p></div></div><div id="stream-drift" class="serving-status"></div></article>
             <article class="panel span-2"><div class="panel-heading"><div><h2>Recent stream scores</h2><p>Refreshes every five seconds while visible</p></div></div><div class="table-wrap"><table><thead><tr><th>Transaction</th><th>Customer</th><th>Amount</th><th>Risk score</th><th>Model flag</th></tr></thead><tbody id="stream-table"></tbody></table></div></article>
           </div>
@@ -118,6 +122,15 @@
         <footer class="footer"><span>BankStream AI · local portfolio implementation</span><span>Google Colab optional · Kubernetes / AWS / Azure later</span></footer>
       </main>
     </div>
+    <dialog class="detail-dialog" id="access-dialog" aria-labelledby="access-title">
+      <div class="dialog-heading"><h2 id="access-title">Access settings</h2><button class="icon-button" id="access-close" aria-label="Close">×</button></div>
+      <form id="access-form" class="score-form">
+        <label>API bearer token<input name="api_token" type="password" autocomplete="off" /></label>
+        <label>Reviewer token<input name="review_token" type="password" autocomplete="off" /></label>
+        <label>Reviewer name<input name="reviewer" maxlength="64" value="local-reviewer" /></label>
+        <button class="button primary" type="submit">Save for this tab</button>
+      </form>
+    </dialog>
     <dialog class="detail-dialog" id="transaction-dialog" aria-labelledby="detail-title">
       <div class="dialog-heading"><div><div class="eyebrow">SILVER RECORD</div><h2 id="detail-title">Transaction details</h2></div><button class="icon-button" id="detail-close" aria-label="Close details">×</button></div>
       <div id="detail-content" class="detail-grid"></div>

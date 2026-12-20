@@ -19,11 +19,23 @@ function shortDate(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? escapeHtml(value) : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
+function accessHeaders() {
+  const token = sessionStorage.getItem('bankstream-api-token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+function explanationHtml(explanation) {
+  if (!explanation) return '<p class="empty">No explanation was captured for this score.</p>';
+  return `<div class="service-row"><span>Baseline log odds</span><strong>${number(explanation.baseline_log_odds, 3)}</strong></div>`
+    + explanation.contributions.map((c) => `<div class="service-row"><span>${escapeHtml(c.feature)}</span><strong>${c.log_odds >= 0 ? '+' : ''}${number(c.log_odds, 3)}</strong></div>`).join('')
+    + `<div class="service-row"><span>Other contributions</span><strong>${number(explanation.other_log_odds, 3)}</strong></div>`;
+}
 async function getJson(url) {
-  const response = await fetch(url, { headers: { Accept: 'application/json' } });
+  const response = await fetch(url, { headers: { Accept: 'application/json', ...accessHeaders() } });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(body.detail || `Request failed (${response.status})`);
+    const error = new Error(body.detail || `Request failed (${response.status})`);
+    error.status = response.status;
+    throw error;
   }
   return response.json();
 }
@@ -229,7 +241,9 @@ async function loadStreamView() {
   if (streamRefreshPending) return;
   streamRefreshPending = true;
   try {
-    const [alerts, drift] = await Promise.all([getJson('/stream/alerts?limit=100'), getJson('/stream/drift')]);
+    const [alerts, drift, queue] = await Promise.all([getJson('/stream/alerts?limit=100'), getJson('/stream/drift'), getJson('/alerts?status=all&limit=25')]);
+    window.bankstreamAlertRows = queue.items;
+    $('#alert-queue').innerHTML = queue.items.map((r, i) => `<tr><td class="id-cell">${escapeHtml(r.transaction_id)}</td><td>${number(r.risk_score, 3)}</td><td>${escapeHtml(r.status)}</td><td><button class="row-button" data-alert-index="${i}">Details</button> ${r.status === 'new' ? `<button class="row-button" data-review-index="${i}" data-status="acknowledged">Acknowledge</button>` : r.status === 'acknowledged' ? `<button class="row-button" data-review-index="${i}" data-status="closed">Close</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No alerts available.</td></tr>';
     const status = $('#stream-status');
     status.className = alerts.worker_healthy ? 'status-badge' : 'status-badge warning';
     status.textContent = alerts.worker_healthy ? 'Worker healthy' : 'Worker offline';
@@ -270,13 +284,25 @@ async function scoreTransaction(event) {
   body.amount = Number(body.amount);
   const button = $('#score-button'); button.disabled = true; button.textContent = 'Scoring…';
   try {
-    const result = await fetch('/score', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+    const result = await fetch('/score', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...accessHeaders() }, body: JSON.stringify(body) });
     const data = await result.json();
     if (!result.ok) throw new Error(data.detail || `Scoring failed (${result.status})`);
     const score = Number(data.risk_score);
     const high = data.flagged_by_model;
     $('#score-result').className = 'score-result';
     $('#score-result').innerHTML = `<div class="result-icon">${high ? '!' : '✓'}</div><div class="score-value ${high ? 'risk-high' : ''}">${number(score * 100, 1)}%</div><strong>Model risk score</strong><div class="score-track"><span style="width:${Math.max(0, Math.min(100, score * 100))}%"></span></div><p>Threshold ${number(data.threshold, 3)} · ${high ? 'model flagged this sample' : 'below the model threshold'}<br/>This is a prediction against synthetic scenario labels only.</p><span class="result-tag ${high ? '' : 'low'}">${high ? 'MODEL FLAG' : 'BELOW THRESHOLD'}</span>`;
+    const explain = document.createElement('button');
+    explain.className = 'row-button'; explain.textContent = 'Explain score';
+    explain.addEventListener('click', async () => {
+      try {
+        const response = await fetch('/explain', { method: 'POST', headers: { 'Content-Type': 'application/json', ...accessHeaders() }, body: JSON.stringify(body) });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.detail);
+        $('#score-result').insertAdjacentHTML('beforeend', explanationHtml(result));
+        explain.remove();
+      } catch (error) { setError(error.message); }
+    });
+    $('#score-result').append(explain);
   } catch (error) {
     $('#score-result').className = 'score-result';
     $('#score-result').innerHTML = `<strong>Score unavailable</strong><p>${escapeHtml(error.message)}</p>`;
@@ -289,11 +315,21 @@ async function refreshAll() {
     $('#api-status').innerHTML = `<i></i>API healthy · ${escapeHtml(String(health.model_run_id || '').slice(0, 8))}`;
     $('#api-status').className = 'status-badge';
     await loadOverview();
+    $('.error-banner')?.remove();
     if ($('#view-fraud').classList.contains('active')) await loadFraudView();
     if ($('#view-data').classList.contains('active')) await loadDataView();
     if ($('#view-model').classList.contains('active')) await loadModelView();
   } catch (error) {
+    if (error.status === 401) {
+      $('#updated').textContent = 'API token required';
+      $('#api-status').className = 'status-badge warning';
+      $('#api-status').textContent = 'Access required';
+      setError('Open Access settings and enter the local API token to load dashboard data.');
+      if (!$('#access-dialog').open) $('#security-settings').click();
+      return;
+    }
     state.api = false;
+    $('#updated').textContent = 'Data unavailable';
     $('#api-status').className = 'status-badge warning'; $('#api-status').innerHTML = '<i></i>Service unavailable';
     setError(`Could not load the local data/model services: ${error.message}`);
   } finally { button.classList.remove('loading'); }
@@ -331,3 +367,65 @@ if (viewTitles[initialView]) showView(initialView);
 else renderPipeline();
 $('#score-form').elements.event_time.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 refreshAll();
+
+$('#security-settings').addEventListener('click', () => {
+  const form = $('#access-form');
+  form.elements.api_token.value = sessionStorage.getItem('bankstream-api-token') || '';
+  form.elements.review_token.value = sessionStorage.getItem('bankstream-review-token') || '';
+  form.elements.reviewer.value = sessionStorage.getItem('bankstream-reviewer') || 'local-reviewer';
+  $('#access-dialog').showModal();
+});
+$('#access-close').addEventListener('click', () => $('#access-dialog').close());
+$('#access-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  sessionStorage.setItem('bankstream-api-token', form.elements.api_token.value.trim());
+  sessionStorage.setItem('bankstream-review-token', form.elements.review_token.value.trim());
+  sessionStorage.setItem('bankstream-reviewer', form.elements.reviewer.value.trim());
+  $('#access-dialog').close();
+  location.reload();
+});
+$('#alert-queue').addEventListener('click', async (event) => {
+  const explain = event.target.closest('[data-alert-index]');
+  if (explain) {
+    const row = window.bankstreamAlertRows[Number(explain.dataset.alertIndex)];
+    const steps = [
+      ['Event time', row.event_time],
+      ['Score stored', row.scored_at],
+      ['Latest review', row.updated_at],
+    ].filter(([, time]) => time);
+    const contributions = row.explanation?.contributions ?? [];
+    const scale = Math.max(...contributions.map(c => Math.abs(c.log_odds)), 0.001);
+    const chart = contributions.map(c => {
+      const sign = c.log_odds >= 0 ? 'positive' : 'negative';
+      const width = Math.round(Math.abs(c.log_odds) / scale * 100);
+      return `<div class="contribution"><span>${escapeHtml(c.feature)}</span><span class="contribution-track" aria-hidden="true"><i class="${sign}" style="width:${width}%"></i></span><strong>${c.log_odds >= 0 ? '+' : ''}${number(c.log_odds, 3)}</strong></div>`;
+    }).join('');
+    const panel = $('#alert-explanation');
+    panel.innerHTML = `<h3 tabindex="-1">Transaction detail</h3>
+      <p class="id-cell">${escapeHtml(row.transaction_id)}</p>
+      <p>Risk ${number(row.risk_score, 3)} · ${escapeHtml(row.status)} · ${number(row.amount, 2)} ${escapeHtml(row.currency)}</p>
+      <p class="id-cell">Model run ${escapeHtml(row.model_run_id)}</p>
+      <ol class="transaction-timeline">${steps.map(([label, time]) => `<li><strong>${label}</strong> <time datetime="${escapeHtml(time)}">${shortDate(time)}</time></li>`).join('')}</ol>
+      <h4>SHAP contributions (log odds)</h4>
+      ${row.explanation ? `<p>Baseline ${number(row.explanation.baseline_log_odds, 3)} · Other contributions ${number(row.explanation.other_log_odds, 3)}</p>${chart}` : '<p>No explanation was captured for this score.</p>'}`;
+    panel.querySelector('h3').focus();
+
+    return;
+  }
+  const review = event.target.closest('[data-review-index]');
+  if (!review) return;
+  const row = window.bankstreamAlertRows[Number(review.dataset.reviewIndex)];
+  review.disabled = true;
+  try {
+    const response = await fetch(`/alerts/${encodeURIComponent(row.transaction_id)}/review`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...accessHeaders(),
+        'X-Review-Token': sessionStorage.getItem('bankstream-review-token') || '' },
+      body: JSON.stringify({ status: review.dataset.status, reviewer: sessionStorage.getItem('bankstream-reviewer') || 'local-reviewer' }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || 'Review failed');
+    await loadStreamView();
+  } catch (error) { setError(error.message); }
+  finally { review.disabled = false; }
+});

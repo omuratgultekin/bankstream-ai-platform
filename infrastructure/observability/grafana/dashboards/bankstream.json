@@ -1,0 +1,160 @@
+{
+  "uid": "bankstream-ops",
+  "title": "BankStream Operations",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "HTTP requests / second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bankstream-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(bankstream_http_requests_total[5m]))",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 2,
+      "title": "HTTP errors / second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bankstream-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(bankstream_http_requests_total{status_class=~\"4xx|5xx\"}[5m]))",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 3,
+      "title": "Mean request duration (seconds)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bankstream-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "rate(bankstream_http_request_duration_seconds_sum[5m]) / clamp_min(rate(bankstream_http_request_duration_seconds_count[5m]), 0.000001)",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 4,
+      "title": "Stream scores",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bankstream-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "bankstream_stream_scores",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 5,
+      "title": "Flagged scores",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bankstream-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "bankstream_stream_flags",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 6,
+      "title": "Worker heartbeat age (seconds)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bankstream-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "bankstream_stream_heartbeat_age_seconds",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 7,
+      "title": "Rejected messages",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bankstream-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "bankstream_stream_rejected",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      }
+    }
+  ]
+}

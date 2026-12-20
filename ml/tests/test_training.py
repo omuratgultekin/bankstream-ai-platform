@@ -98,3 +98,39 @@ def test_history_is_strictly_past_and_currency_scoped():
     assert features.history_new_country.tolist() == [0, 1, 0, 0]
     assert features.history_count_24h.tolist() == [0, 1, 1, 0]
     assert history_features(rows.iloc[[0]], rows.iloc[1:]).history_count_7d.iloc[0] == 0
+
+
+def test_model_acceptance_blocks_either_regression():
+    from bankstream_ml.training import acceptance_decision
+
+    active = {"precision": .8, "recall": .7}
+    assert acceptance_decision(active, active)["accepted"]
+    assert acceptance_decision({"precision": .9, "recall": .8}, active)["accepted"]
+    assert acceptance_decision({"precision": .9, "recall": .6}, active)["regressions"] == ["recall"]
+    assert acceptance_decision({"precision": .7, "recall": .9}, active)["regressions"] == ["precision"]
+
+
+def test_model_comparison_scores_same_unseen_rows(monkeypatch):
+    from bankstream_ml import training
+
+    frame = pd.DataFrame({
+        "event_time": pd.date_range("2025-01-01", periods=4, tz="UTC"),
+        "is_suspicious": [0, 1, 0, 1],
+        "amount": [10, 20, 30, 40],
+    })
+
+    class ActiveModel:
+        def predict_proba(self, inputs):
+            assert inputs.amount.tolist() == [30, 40]
+            return np.array([[.9, .1], [.1, .9]])
+
+    monkeypatch.setattr(training.mlflow.sklearn, "load_model", lambda _: ActiveModel())
+    active = {"run_id": "active", "model_uri": "test", "threshold": .5,
+              "features": ["amount"], "split": {"validation_end": "2025-01-02T00:00:00Z"}}
+    report = training.compare_with_active(
+        active, {"threshold": .5}, frame, frame, np.array([.9, .9, .1, .4])
+    )
+    assert report["rows"] == 2
+    assert report["active"]["recall"] == 1
+    assert report["candidate"]["recall"] == 0
+    assert not report["accepted"]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -39,6 +40,7 @@ from bankstream_ml.features import (
 
 from bankstream_ml.history import HISTORY_FEATURES, history_features
 from bankstream_ml.drift import reference_distribution
+from bankstream_ml.explain import linear_background
 
 EXPERIMENT_NAME = "bankstream-synthetic-transaction-risk"
 MODEL_NAME = "transaction-risk-baseline"
@@ -150,6 +152,41 @@ def read_silver() -> pd.DataFrame:
         return pd.DataFrame(rows, columns=columns)
     finally:
         connection.close()
+
+
+def acceptance_decision(candidate, incumbent):
+    regressions = [metric for metric in ("precision", "recall")
+                   if candidate[metric] < incumbent[metric]]
+    return {"accepted": not regressions, "regressions": regressions}
+
+
+def compare_with_active(active, candidate, frame, test_frame, test_scores):
+    # Neither model may train or select a threshold on evaluation rows.
+    eligible = test_frame.event_time > pd.Timestamp(active["split"]["validation_end"])
+    evaluation = test_frame.loc[eligible].reset_index(drop=True)
+    labels = evaluation.is_suspicious.to_numpy()
+    report = {"active_run_id": active["run_id"], "rows": len(evaluation)}
+    if np.unique(labels).size != 2:
+        return {**report, "accepted": False, "reason": "Shared evaluation window needs both labels"}
+    features = active["features"]
+    if set(features).intersection(HISTORY_FEATURES) and not set(HISTORY_FEATURES).issubset(evaluation.columns):
+        evaluation[list(HISTORY_FEATURES)] = history_features(evaluation, frame)
+    incumbent = mlflow.sklearn.load_model(active["model_uri"])
+    active_scores = incumbent.predict_proba(evaluation.loc[:, features])[:, 1]
+    metrics = {
+        "candidate": binary_metrics(labels, test_scores[eligible.to_numpy()], candidate["threshold"]),
+        "active": binary_metrics(labels, active_scores, active["threshold"]),
+    }
+    return {**report, **metrics, **acceptance_decision(metrics["candidate"], metrics["active"]),
+            "start": evaluation.event_time.min().isoformat(),
+            "end": evaluation.event_time.max().isoformat()}
+
+
+def write_json_atomic(path, value):
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as temporary:
+        json.dump(value, temporary, indent=2)
+        temporary.write("\n")
+    os.replace(temporary.name, path)
 
 
 def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -> dict:
@@ -265,6 +302,7 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
             "threshold": threshold,
             "features": list(model_inputs),
             "drift_reference": reference_distribution(validation_scores, X_validation.amount.to_numpy()),
+            "explainability": linear_background(model, X_train),
             "customer_prefix": prefix,
             "excluded_fields": ["transaction_id", "customer_id", "scenario", "is_suspicious"],
             "label_semantics": "synthetic generator scenario; not verified fraud",
@@ -283,13 +321,21 @@ def train(frame: pd.DataFrame | None = None, manifest_path: str | None = None) -
             "test_metrics": test_metrics,
             "latency": latency,
         }
-    path = Path(manifest_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as temporary:
-        json.dump(manifest, temporary, indent=2)
-        temporary.write("\n")
-        temporary_path = temporary.name
-    os.replace(temporary_path, path)
+        path = Path(manifest_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.with_suffix(".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if path.exists():
+                active = json.loads(path.read_text())
+                decision = compare_with_active(active, manifest, frame, test_frame, test_scores)
+            else:
+                decision = {"accepted": True, "reason": "Initial model"}
+            manifest["acceptance"] = decision
+            mlflow.log_dict(decision, "model-acceptance.json")
+            write_json_atomic(path.with_name(path.stem + "-candidate.json"), manifest)
+            if decision["accepted"]:
+                write_json_atomic(path, manifest)
+    print("MODEL_ACCEPTANCE " + json.dumps(decision, sort_keys=True), flush=True)
     print("M4_TRAIN_RESULT " + json.dumps(manifest, sort_keys=True), flush=True)
     return manifest
 

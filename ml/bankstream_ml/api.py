@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+import time
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,14 +12,17 @@ from typing import Literal
 import mlflow
 import mlflow.sklearn
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from trino.dbapi import connect
 from bankstream_ml.features import RAW_FEATURES
 from bankstream_ml.history import HISTORY_FEATURES, history_features
 from bankstream_ml.drift import population_stability, reference_distribution
+from bankstream_ml.explain import explain_linear
+from bankstream_ml.security import authorize_request, authorize_reviewer
+from bankstream_ml.metrics import record_request, render_metrics
 
 MANIFEST_PATH = Path(os.getenv("M4_MODEL_MANIFEST", "/mlflow/active/manifest.json"))
 TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
@@ -36,6 +40,28 @@ app = FastAPI(
     ),
 )
 app.mount("/assets", StaticFiles(directory=STATIC_DIR), name="dashboard-assets")
+
+@app.middleware("http")
+async def access_and_metrics(request: Request, call_next):
+    started = time.perf_counter()
+    status = 500
+    try:
+        try:
+            authorize_request(request)
+        except HTTPException as error:
+            status = error.status_code
+            return JSONResponse({"detail": error.detail}, status_code=status, headers=error.headers)
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        record_request(status, time.perf_counter() - started)
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    return Response(render_metrics(STREAM_DB), media_type="text/plain; version=0.0.4")
+
 
 
 def query_silver(sql: str) -> list[dict]:
@@ -292,3 +318,74 @@ def score(transaction: TransactionRequest) -> ScoreResponse:
         model_run_id=manifest["run_id"],
         label_semantics=manifest["label_semantics"],
     )
+
+
+@app.post("/explain")
+def explain(transaction: TransactionRequest) -> dict:
+    manifest = app.state.manifest
+    background = manifest.get("explainability")
+    if not background:
+        raise HTTPException(status_code=503, detail="Retrain the model to enable explanations")
+    frame = scoring_frame([transaction.model_dump()])
+    result = explain_linear(app.state.model, frame, background)[0]
+    probability = float(app.state.model.predict_proba(frame)[0, 1])
+    return {**result, "risk_score": probability, "threshold": manifest["threshold"],
+            "method": background["method"], "output_space": background["output_space"],
+            "model_run_id": manifest["run_id"]}
+
+
+class ReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["acknowledged", "closed"]
+    reviewer: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_. -]+$")
+
+
+@app.get("/alerts")
+def alerts(limit: int = Query(default=100, ge=1, le=1000),
+           status: Literal["new", "acknowledged", "closed", "all"] = "new") -> dict:
+    if not Path(STREAM_DB).is_file():
+        return {"items": [], "available": False}
+    try:
+        with closing(sqlite3.connect(f"file:{STREAM_DB}?mode=ro", uri=True, timeout=5)) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute(
+                "SELECT s.transaction_id,s.customer_id,s.event_time,s.amount,s.currency,s.risk_score,"
+                "s.model_run_id,s.scored_at,s.explanation_json,coalesce(a.status,'new') AS status,a.reviewer,a.updated_at "
+                "FROM scores s LEFT JOIN review_audit a ON a.id=(SELECT max(id) FROM review_audit "
+                "WHERE transaction_id=s.transaction_id) WHERE s.flagged=1 AND s.model_run_id=? "
+                "AND (?='all' OR coalesce(a.status,'new')=?) ORDER BY s.scored_at DESC,s.event_ns DESC LIMIT ?",
+                (app.state.manifest["run_id"], status, status, limit),
+            ).fetchall()
+        items = []
+        for row in rows:
+            item = dict(row)
+            raw = item.pop("explanation_json")
+            item["explanation"] = json.loads(raw) if raw else None
+            items.append(item)
+        return {"items": items, "available": True}
+    except sqlite3.Error as error:
+        raise HTTPException(status_code=503, detail="Alert store unavailable; start the risk worker") from error
+
+
+@app.post("/alerts/{transaction_id}/review")
+def review_alert(transaction_id: str, body: ReviewRequest, request: Request) -> dict:
+    authorize_reviewer(request)
+    if not Path(STREAM_DB).is_file():
+        raise HTTPException(status_code=503, detail="Alert store unavailable")
+    try:
+        with closing(sqlite3.connect(STREAM_DB, timeout=10)) as db:
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                score_row = db.execute("SELECT flagged FROM scores WHERE transaction_id=?", (transaction_id,)).fetchone()
+                if not score_row or not score_row[0]:
+                    raise HTTPException(status_code=404, detail="Flagged transaction not found")
+                previous = db.execute("SELECT status FROM review_audit WHERE transaction_id=? ORDER BY id DESC LIMIT 1",
+                                      (transaction_id,)).fetchone()
+                current = previous[0] if previous else "new"
+                if (current, body.status) not in {("new", "acknowledged"), ("acknowledged", "closed")}:
+                    raise HTTPException(status_code=409, detail=f"Cannot transition from {current} to {body.status}")
+                db.execute("INSERT INTO review_audit(transaction_id,status,reviewer,updated_at) VALUES (?,?,?,?)",
+                           (transaction_id, body.status, body.reviewer, datetime.now(timezone.utc).isoformat()))
+        return {"transaction_id": transaction_id, "status": body.status}
+    except sqlite3.Error as error:
+        raise HTTPException(status_code=503, detail="Alert store unavailable") from error

@@ -10,6 +10,7 @@ import pandas as pd
 
 from bankstream_ml.features import RAW_FEATURES
 from bankstream_ml.history import HISTORY_FEATURES, history_features
+from bankstream_ml.explain import explain_linear
 
 EVENT_FIELDS = ("transaction_id", "customer_id", *RAW_FEATURES)
 CATEGORIES = {"grocery", "travel", "fuel", "online", "utilities"}
@@ -34,10 +35,18 @@ def open_store(path):
         CREATE TABLE IF NOT EXISTS rejected (
           source TEXT PRIMARY KEY, reason TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS review_audit (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, transaction_id TEXT NOT NULL,
+          status TEXT NOT NULL, reviewer TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS review_latest ON review_audit(transaction_id, id);
         CREATE TABLE IF NOT EXISTS heartbeat (
           id INTEGER PRIMARY KEY CHECK(id=1), updated_at TEXT NOT NULL, model_run_id TEXT NOT NULL
         );
     """)
+    if "explanation_json" not in {row[1] for row in db.execute("PRAGMA table_info(scores)")}:
+        db.execute("ALTER TABLE scores ADD COLUMN explanation_json TEXT")
+        db.commit()
     return db
 
 
@@ -116,15 +125,24 @@ def process_batch(db, records, model, manifest):
     else:
         probabilities = []
 
+    explanations = {}
+    if pending and manifest.get("explainability"):
+        flagged_indices = np.flatnonzero(np.asarray(probabilities) >= manifest["threshold"])
+        if len(flagged_indices):
+            values = explain_linear(model, inputs.iloc[flagged_indices], manifest["explainability"])
+            explanations = dict(zip(flagged_indices.tolist(), values, strict=True))
+
     now = datetime.now(timezone.utc).isoformat()
     with db:
         db.executemany("INSERT OR REPLACE INTO rejected VALUES (?, ?)", rejects)
-        for (event, digest), probability in zip(pending, probabilities, strict=True):
+        for index, ((event, digest), probability) in enumerate(zip(pending, probabilities, strict=True)):
             db.execute(
-                "INSERT INTO scores VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO scores (transaction_id,payload_hash,customer_id,currency,event_ns,event_time,"
+                "amount,merchant_category,country,risk_score,flagged,model_run_id,scored_at,explanation_json) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (event["transaction_id"], digest, event["customer_id"], event["currency"],
                  event["event_ns"], event["event_time"], event["amount"], event["merchant_category"],
                  event["country"], float(probability), int(probability >= manifest["threshold"]),
-                 manifest["run_id"], now),
+                 manifest["run_id"], now, json.dumps(explanations[index]) if index in explanations else None),
             )
     return len(pending), len(rejects)

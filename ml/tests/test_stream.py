@@ -51,3 +51,59 @@ def test_stream_history_uses_strict_event_time_within_batch(tmp_path):
                        ("t:0:3", json.dumps(simultaneous))], model, manifest)
     assert model.frame.history_count_7d.tolist() == [1, 0, 1]
     db.close()
+
+
+def test_worker_crash_after_storage_before_offset_commit(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    database = tmp_path / "risk.sqlite"
+    child = """
+import json, os, sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from bankstream_ml import stream_worker
+from test_stream import FixedModel, event
+
+database, mode = sys.argv[1:]
+checkpoint = Path(database + ".offset")
+manifest = Path(database + ".json")
+manifest.write_text(json.dumps({"run_id": "run", "threshold": 0.6, "model_uri": "unused"}))
+os.environ.update(M4_MODEL_MANIFEST=str(manifest), BANKSTREAM_STREAM_DB=database)
+
+class Consumer:
+    def poll(self, **kwargs):
+        assert not checkpoint.exists()
+        return {0: [SimpleNamespace(topic="t", partition=0, offset=1, value=event())]}
+
+    def commit(self):
+        if mode == "crash":
+            os._exit(86)
+        checkpoint.write_text("2")
+        stream_worker.running = False
+
+    def close(self):
+        pass
+
+with patch.object(stream_worker, "KafkaConsumer", return_value=Consumer()), \
+     patch.object(stream_worker.mlflow.sklearn, "load_model", return_value=FixedModel()):
+    stream_worker.main()
+"""
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(
+        filter(None, [str(Path(__file__).parent), env.get("PYTHONPATH")])
+    )
+    command = [sys.executable, "-c", child, str(database)]
+    assert subprocess.run([*command, "crash"], env=env, timeout=30).returncode == 86
+    assert not database.with_suffix(".sqlite.offset").exists()
+    with open_store(database) as db:
+        before = tuple(db.execute("SELECT transaction_id, scored_at FROM scores").fetchone())
+    replay = subprocess.run([*command, "replay"], env=env, timeout=30, capture_output=True, text=True)
+    assert replay.returncode == 0, replay.stderr
+    assert "STREAM_BATCH scored=0 rejected=0" in replay.stdout
+    assert database.with_suffix(".sqlite.offset").read_text() == "2"
+    with open_store(database) as db:
+        assert [tuple(row) for row in db.execute("SELECT transaction_id, scored_at FROM scores")] == [before]

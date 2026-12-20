@@ -1,0 +1,6 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: bankstream-api
+    static_configs:
+      - targets: ["model-api:8000"]

@@ -250,6 +250,8 @@ services:
       M4_MODEL_MANIFEST: /mlflow/active/manifest.json
       TRINO_HOST: trino
       TRINO_PORT: "8080"
+      BANKSTREAM_API_TOKEN: ${BANKSTREAM_API_TOKEN:-}
+      BANKSTREAM_REVIEW_TOKEN: ${BANKSTREAM_REVIEW_TOKEN:-}
     ports: ["127.0.0.1:8000:8000"]
     volumes: ["mlflow-data:/mlflow:ro", "stream-state:/stream-state"]
     command: ["uvicorn", "bankstream_ml.api:app", "--host", "0.0.0.0", "--port", "8000"]
@@ -275,7 +277,30 @@ services:
       BANKSTREAM_STREAM_DB: /stream-state/risk.sqlite
     volumes: ["mlflow-data:/mlflow:ro", "stream-state:/stream-state"]
     command: ["python", "-m", "bankstream_ml.stream_worker"]
+  prometheus:
+    image: prom/prometheus:v3.4.1
+    profiles: ["observability"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./infrastructure/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+  grafana:
+    image: grafana/grafana:12.0.2
+    profiles: ["observability"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-local-demo-change-me}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infrastructure/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
 volumes:
+  prometheus-data:
+  grafana-data:
   stream-state:
   kafka-data:
   postgres-data:
