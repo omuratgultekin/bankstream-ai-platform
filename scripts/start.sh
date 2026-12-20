@@ -37,7 +37,8 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 printf '\n'
-if [[ "$(kubectl config current-context 2>/dev/null || true)" == "orbstack" ]] \
+if [[ "${BANKSTREAM_FORCE_COMPOSE_SPARK:-0}" != "1" ]] \
+  && [[ "$(kubectl config current-context 2>/dev/null || true)" == "orbstack" ]] \
   && kubectl get deployment bankstream-spark-streaming --namespace bankstream >/dev/null 2>&1 \
   && [[ "$(kubectl get deployment bankstream-spark-streaming --namespace bankstream -o jsonpath='{.spec.replicas}')" != "0" ]]; then
   echo "M5 Kubernetes Spark is active; leaving the Compose Spark consumer stopped."

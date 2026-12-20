@@ -142,10 +142,27 @@ Requirements: Apple Silicon Mac, Docker Desktop or OrbStack with Compose, Python
 git clone https://github.com/omuratgultekin/bankstream-ai-platform.git
 cd bankstream-ai-platform
 cp .env.example .env
-./scripts/start-m4.sh
+./scripts/init-local-security.sh
+export BANKSTREAM_FORCE_COMPOSE_SPARK=1
+./scripts/start-m2.sh
 ```
 
-On the first run, Compose builds and pulls the service images. The M4 startup script starts the M1–M3 dependencies and local ML services. It creates local Superset and MLflow secrets in the ignored `.env` file. Keep `.env` private. Compose is the recommended mode when you want all application services managed through one local runtime.
+On a fresh install, publish a synthetic sample before starting the model. The producer runs inside Compose.
+
+```bash
+PYTHONPATH=src python3 -c 'import json; from bankstream.events import generate_transactions; [print(json.dumps(event)) for event in generate_transactions(1000, 42)]' |
+  docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:9092 --topic transactions
+```
+
+Wait for Spark to write Bronze and for Airflow to become healthy. Check the stream with `docker compose --profile jobs logs --tail=40 spark`. Then run the batch and start the panel.
+
+```bash
+docker compose --profile m2 exec -T airflow python -c 'from lakehouse.transform import run_batch; print(run_batch())'
+./scripts/start-m4.sh
+docker compose --profile m2 --profile m4 --profile risk-stream up -d --build risk-stream
+```
+
+If the batch reports that Bronze is missing, wait for Spark to process the events and retry. Enter `BANKSTREAM_API_TOKEN` from your private `.env` in **Access settings**. Open **Live risk stream** and select **Details** on a flagged transaction. On later starts, reuse the persisted Silver data and model with `./scripts/start-m4.sh`.
 
 Open **Superset** at http://localhost:8082 and sign in with `SUPERSET_ADMIN_USERNAME` and `SUPERSET_ADMIN_PASSWORD` from `.env`. The dashboard is **BankStream Transaction Monitoring**.
 
