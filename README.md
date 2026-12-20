@@ -218,6 +218,23 @@ This is configuration groundwork, not a cloud deployment. Spark storage authenti
 
 ### Optional local AWS API emulator: Floci
 
+Start OrbStack and run the extended demo from the repository root.
+
+```bash
+./scripts/floci-demo.sh --extended
+```
+
+The extended demo uses the local Floci endpoint. It needs the BankStream Compose network and a built Spark image. The first EMR run may download several gigabytes. See the [Floci setup guide](docs/floci-local-development.md) for prerequisites.
+
+| Local check | Verified result |
+|---|---|
+| Floci S3 | Uploaded 25 synthetic transactions and downloaded identical bytes. The demo object stays available in Explorer. |
+| Floci MSK → Spark → S3 | Wrote 25 unique Bronze transactions and quarantined 3 malformed records. |
+| Floci EMR → Iceberg | Both jobs succeeded on the EMR 7.10.0 ARM64 runtime in Docker. Produced 25 Bronze rows, 25 Silver rows and 16 Gold rows. |
+
+The MSK and EMR checks use separate disposable environments. The retained S3 sample is in the bucket printed by the command, under `demo/transactions.json` in `us-east-1`.
+
+
 Floci is available as a separate local development tool at `http://127.0.0.1:4566`; it does not replace AWS deployment or the default MinIO/Kafka runtime. Start it after opening OrbStack with `./scripts/floci-up.sh`, then run `./scripts/floci-smoke.sh` to test the local S3 API. For a selectable Compose S3 backend, use `./scripts/floci-compose.sh up -d spark` or `./scripts/floci-compose.sh up -d airflow trino`; this keeps Compose Kafka, routes S3 to Floci, and excludes MinIO. `./scripts/floci-acceptance.sh` verifies Kafka → Spark → Floci Bronze/quarantine write and read; `./scripts/floci-replay-acceptance.sh` interrupts after a Bronze write but before Spark checkpoint commit, then checks replay idempotency and a later appended batch; and `./scripts/floci-lakehouse-acceptance.sh` runs the Airflow DAG through Spark Iceberg Silver/Gold writes and Trino queries. `./scripts/floci-msk-acceptance.sh` verifies host producer → Floci MSK/Redpanda → Spark → Floci S3. `./scripts/floci-emr-acceptance.sh` runs the project's batch transform in Floci's Docker-backed EMR Serverless runner on the AWS EMR 7.10 runtime image. `./scripts/floci-messaging-acceptance.sh` checks optional producer fan-out to SQS, native SQS DLQ redrive, EventBridge → SQS routing, and Secrets Manager secret versioning. Results: [streaming](docs/floci-acceptance-results.md), [replay](docs/floci-replay-acceptance-results.md), [lakehouse](docs/floci-lakehouse-acceptance-results.md), [MSK](docs/floci-msk-acceptance-results.md), [EMR](docs/floci-emr-acceptance-results.md), and [messaging](docs/floci-messaging-acceptance-results.md). Floci's EMR runner uses local Docker Spark execution; these emulator tests do not prove AWS deployment, IAM behavior, serverless billing, or cloud scale. Stop the persistent Floci instance without deleting its retained data with `./scripts/floci-down.sh`. The Explorer from the existing Mac setup is at <http://localhost:4500/cloud-explorer/aws/registry>. See [Floci local development](docs/floci-local-development.md) for details.
 
 Publish test events to Kubernetes Kafka with `./scripts/produce-m5.sh --count 1000` (`make producer-m5`). Verify the streaming path and analytics with:

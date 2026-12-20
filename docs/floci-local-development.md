@@ -26,6 +26,12 @@ Kafka remains the project's Compose broker in this profile; use the separate MSK
 | MSK control plane | Isolated MSK + Spark acceptance via `./scripts/floci-msk-acceptance.sh` | Passed: 25 unique valid records, 3 quarantined; see [results](floci-msk-acceptance-results.md) |
 | EMR Serverless runner | Optional Docker runner executes BankStream Spark batch in AWS's EMR release image | Passed on EMR 7.10.0 ARM64: 25 Bronze/Silver rows, 16 Gold groups; see [EMR results](floci-emr-acceptance-results.md) |
 
+## Interview demo
+
+With OrbStack open, run `./scripts/floci-demo.sh` from the repository root. It starts Floci, generates 25 synthetic BankStream transactions, uploads them to a new S3 bucket in `us-east-1`, and verifies the downloaded bytes. The bucket and object stay available in the emulator. In [Floci Explorer](http://localhost:4500/cloud-explorer/aws/registry), select S3 and open the printed bucket, then `demo/transactions.json`. Explorer requires the optional local UI container.
+
+Run `./scripts/floci-demo.sh --extended` to also execute the existing isolated MSK-to-Spark-to-S3 and EMR-to-Iceberg checks. This mode needs the BankStream Compose network, the local Spark image and the dependencies listed below. The extended checks run as separate scenarios and clean up their own temporary resources. The basic S3 demo works independently of the dashboard and Compose lakehouse. All AWS API calls in the demo target Floci on loopback.
+
 ## Requirements and installation
 
 Use OrbStack (recommended for this project) or Docker Desktop, with its Docker engine running. Docker Compose v2 and AWS CLI v2 are used by the project scripts. The existing OrbStack setup already has containers named `floci` and `floci-aws-ui`; the start script reuses them. For a new machine, the same script creates a Floci container from the official `floci/floci:latest` image, publishes only `127.0.0.1:4566`, and creates a named data volume.
