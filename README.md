@@ -127,6 +127,12 @@ For a portfolio walkthrough, start with the [architecture diagram](docs/images/b
 
 ## Choose a runtime
 
+### BankStream containers in OrbStack
+
+![Actual OrbStack Containers view showing BankStream services](docs/images/demo/orbstack-containers.png)
+
+Captured on the local Mac. Green indicators show running containers; one-time initialization jobs can stop after completion. Container status alone does not verify the data pipeline. Use the acceptance checks below to verify the flow.
+
 BankStream has two local run modes. **Use Docker Compose for the default, simplest end-to-end development flow.** Use **OrbStack Kubernetes for the M5 deployment demonstration**. M5 is intentionally hybrid: Kafka, streaming Spark, PostgreSQL, MinIO, MLflow, and the M5 scoring API run in Kubernetes, while Airflow, Trino, Superset, and Spark batch run in Compose and connect to Kubernetes storage. The two modes share the same codebase; they are not two fully independent deployments of every service.
 
 | Mode | Best for | Where services run | Start command |
