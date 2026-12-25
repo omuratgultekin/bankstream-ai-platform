@@ -88,6 +88,38 @@ The service symbols are from the [official AWS Architecture Icons package](https
 
 Ports published on `127.0.0.1` are local to this Mac. Kafka and MinIO use Docker’s published host ports in Compose mode. Inside Compose, services reach one another by service name (for example, `trino:8080` and `minio:9000`). In M5, check Spark with `kubectl rollout status deployment/bankstream-spark-streaming -n bankstream` and `kubectl logs deployment/bankstream-spark-streaming -n bankstream`.
 
+## Local console gallery
+
+These local console views show synthetic data. Select a view to open the full image. Counts and model metrics reflect the capture and can change between runs.
+
+| Overview | Fraud monitoring |
+|---|---|
+| [![Risk and data overview](docs/images/demo/overview.png)](docs/images/demo/overview.png) | [![Model risk review and scoring form](docs/images/demo/fraud.png)](docs/images/demo/fraud.png) |
+| **Overview** shows Silver counts and analytics. | **Fraud monitoring** shows model scores for a recent sample. |
+
+| Live risk stream | Model lab |
+|---|---|
+| [![Live risk stream and drift](docs/images/demo/stream.png)](docs/images/demo/stream.png) | [![Model lab evaluation and serving status](docs/images/demo/model.png)](docs/images/demo/model.png) |
+| **Live risk stream** shows stored scores and distribution drift. | **Model lab** shows the time split and holdout metrics. |
+
+[Transaction detail and SHAP contributions](docs/images/demo/transaction-detail.jpg) · [OrbStack containers](docs/images/demo/orbstack-containers.png)
+
+### Service screenshots
+
+These are browser captures of local services. Superset shows the isolated clean-install sample. MLflow and Grafana show the existing local deployment. Floci Explorer shows the bucket created by the local demo. Floci emulates AWS APIs on the Mac.
+
+| Superset analytics | Grafana operations |
+|---|---|
+| [![Superset transaction dashboard](docs/images/demo/superset-runtime.png)](docs/images/demo/superset-runtime.png) | [![Grafana operations dashboard](docs/images/demo/grafana-runtime.png)](docs/images/demo/grafana-runtime.png) |
+| Silver and Gold transaction summaries. | Local API and stream metrics. |
+
+| MLflow experiment | Floci storage |
+|---|---|
+| [![MLflow run](docs/images/demo/mlflow-runtime.png)](docs/images/demo/mlflow-runtime.png) | [![Floci storage explorer](docs/images/demo/floci-runtime.png)](docs/images/demo/floci-runtime.png) |
+| Recorded training run and metrics. | Local S3 demo bucket. |
+
+See the [clean-install rehearsal](docs/clean-install-rehearsal.md) for measured results and startup fixes.
+
 ## Visual previews
 
 The following repository SVGs are illustrative previews of the dashboard, MLflow run, and API docs layouts. They are not direct runtime screenshots. The dashboard’s eight chart queries and M4 training/API checks were verified by acceptance tests.
@@ -179,6 +211,8 @@ Other local endpoints: Airflow http://localhost:8080 · Trino http://localhost:8
 After restarting the Mac, open Docker Desktop or OrbStack and rerun `./scripts/start-m4.sh`; named Docker volumes retain Kafka, PostgreSQL, MinIO, Airflow, Superset, and MLflow state. Check health with `./scripts/status.sh`. Stop only M4 with `./scripts/stop-m4.sh`; `docker compose down` stops the full stack and keeps data, while `docker compose down -v` also removes its named volumes.
 
 ## Run acceptance checks
+
+See the [clean install rehearsal](docs/clean-install-rehearsal.md) for observed results, startup limitations and the authenticated API check.
 
 ```bash
 ./scripts/m3-acceptance.sh

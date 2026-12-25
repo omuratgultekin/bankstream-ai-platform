@@ -20,6 +20,10 @@ Run `PYTHONPATH=src:ml python scripts/compare-risk-models.py --count 10000 --see
 
 The candidate was selected by validation average precision. The holdout gain is small, and the false-positive rate exceeded the validation budget.
 
+## Repeat comparison
+
+The comparison was rerun locally in the ML image with networking disabled. The results above reproduced with seed 42. The [customer history comparison](customer-history.md) also reproduced on seed 91. History improved holdout precision from 18.92% to 20.65% and reduced the false-positive rate from 10.89% to 8.89%, while recall fell from 28.57% to 26.02%. No model was promoted during these experiments. A precision and recall acceptance gate would reject this candidate against that behavioral baseline.
+
 ## Local deployment
 
 The active run `0cb924d0d4064a55b4231a587eda4838` used Silver rows from 2 January 2025 onward to exclude the earlier baseline sample. The cutoff is specific to this local dataset. Its 5,136 / 1,712 / 1,712 chronological split produced holdout precision 0.1746, recall 0.1880, average precision 0.1351 and false-positive rate 0.0652. The threshold was 0.6154.

@@ -23,9 +23,20 @@ services:
     volumes: ["kafka-data:/var/lib/kafka/data"]
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
-      interval: 10s
-      timeout: 5s
+      interval: 30s
+      timeout: 60s
+      start_period: 60s
       retries: 15
+  init-kafka:
+    image: apache/kafka:3.9.1
+    platform: linux/arm64
+    depends_on:
+      kafka: {condition: service_healthy}
+    environment:
+      KAFKA_TOPIC: ${BANKSTREAM_KAFKA_TOPIC:-transactions}
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic $${KAFKA_TOPIC} --partitions 1 --replication-factor 1"]
+    restart: "no"
   postgres:
     image: postgres:16.6-alpine
     platform: linux/arm64
@@ -73,7 +84,7 @@ services:
     restart: unless-stopped
     profiles: ["jobs"]
     depends_on:
-      kafka: {condition: service_healthy}
+      init-kafka: {condition: service_completed_successfully}
       init-minio: {condition: service_completed_successfully}
     environment:
       KAFKA_BOOTSTRAP_SERVERS: ${BANKSTREAM_KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
@@ -105,6 +116,7 @@ services:
       AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT: "60"
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/data/airflow.db
       AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "false"
+      AIRFLOW__WEBSERVER__WORKERS: "1"
       PYTHONPATH: /opt/bankstream
       BANKSTREAM_BRONZE_PATH: s3a://bankstream/bronze/transactions-v2/
       BANKSTREAM_WAREHOUSE: ${BANKSTREAM_WAREHOUSE:-s3://bankstream/warehouse}

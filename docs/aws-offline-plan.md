@@ -14,6 +14,17 @@ Run the offline checks from the repository root.
 
 Terraform validation uses the local provider cache when available. This is not a live plan and cannot verify account permissions, service quotas or regional availability.
 
+## Evidence and deployment gates
+
+| Check | Local evidence | Required in AWS |
+|---|---|---|
+| Infrastructure | Terraform formatting and validation | Review a scoped plan in the selected account |
+| Streaming | [Floci MSK to S3](floci-msk-acceptance-results.md) | Verify IAM authentication and private connectivity |
+| Batch | [Floci EMR and Iceberg](floci-emr-acceptance-results.md) | Verify execution roles, Glue access and job logs |
+| Recovery | [Local replay](floci-replay-acceptance-results.md) | Test checkpoint recovery and retention with managed services |
+
+Floci runs local emulations and Docker workloads. It does not validate AWS IAM, quotas or billing. Before an approved deployment, review the cost estimate, budget alerts, network routes and teardown ownership. Record the account, region and plan review in the deployment change record.
+
 ## Proposed rollout
 
 1. Select an account and region, confirm service availability, set budgets and review estimated costs. MSK, network endpoints, storage, EMR and data transfer can incur charges.

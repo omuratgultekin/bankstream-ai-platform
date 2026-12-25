@@ -4,6 +4,26 @@ import json
 import os
 
 
+# The dashboard can be provisioned before the first lakehouse batch runs.
+# Keep these types aligned with lakehouse/transform.py.
+DATASET_COLUMNS = {
+    "transactions": [
+        ("transaction_id", "VARCHAR"), ("event_time", "TIMESTAMP"),
+        ("customer_id", "VARCHAR"), ("amount", "DOUBLE"),
+        ("currency", "VARCHAR"), ("merchant_category", "VARCHAR"),
+        ("country", "VARCHAR"), ("scenario", "VARCHAR"),
+        ("is_suspicious", "BOOLEAN"), ("event_date", "DATE"),
+    ],
+    "daily_transaction_summary": [
+        ("event_date", "DATE"), ("currency", "VARCHAR"),
+        ("country", "VARCHAR"), ("merchant_category", "VARCHAR"),
+        ("transaction_count", "BIGINT"), ("total_amount", "DOUBLE"),
+        ("average_amount", "DOUBLE"), ("suspicious_count", "BIGINT"),
+        ("suspicious_rate", "DOUBLE"),
+    ],
+}
+
+
 def ensure_admin():
     from superset.extensions import appbuilder
 
@@ -48,7 +68,7 @@ def ensure_database():
 
 def ensure_dataset(database, schema, table_name, main_dttm_col, metrics):
     from superset import db
-    from superset.connectors.sqla.models import SqlaTable, SqlMetric
+    from superset.connectors.sqla.models import SqlaTable, SqlMetric, TableColumn
 
     dataset = (
         db.session.query(SqlaTable)
@@ -82,7 +102,18 @@ def ensure_dataset(database, schema, table_name, main_dttm_col, metrics):
         for metric in dataset.metrics:
             if metric.metric_name == "synthetic_suspicious_rate":
                 metric.d3format = ".2%"
-    dataset.fetch_metadata()
+    # Fetching metadata here races the first Spark catalog initialization.
+    # Register the known contract; queries become available after the first batch.
+    known_columns = {column.column_name for column in dataset.columns}
+    for column_name, column_type in DATASET_COLUMNS[table_name]:
+        if column_name not in known_columns:
+            dataset.columns.append(TableColumn(
+                column_name=column_name,
+                type=column_type,
+                is_dttm=column_type in {"DATE", "TIMESTAMP"},
+                groupby=True,
+                filterable=True,
+            ))
     db.session.flush()
     return dataset
 

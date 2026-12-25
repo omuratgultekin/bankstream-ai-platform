@@ -3,20 +3,37 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 import statistics
 import time
 import urllib.error
 import urllib.request
 
-API = "http://127.0.0.1:8000"
-MLFLOW = "http://127.0.0.1:5000"
+API = os.getenv("BANKSTREAM_API_URL", "http://127.0.0.1:8000")
+MLFLOW = os.getenv("BANKSTREAM_MLFLOW_URL", "http://127.0.0.1:5000")
+
+
+def api_token() -> str:
+    """Read the local token without printing it or requiring shell exports."""
+    if "BANKSTREAM_API_TOKEN" in os.environ:
+        return os.environ["BANKSTREAM_API_TOKEN"]
+    env_file = Path(".env")
+    if env_file.is_file():
+        for line in env_file.read_text().splitlines():
+            key, separator, value = line.partition("=")
+            if separator and key.strip() == "BANKSTREAM_API_TOKEN":
+                return value.strip().strip("\"'")
+    return ""
 
 
 def request(path: str, body: dict | None = None) -> tuple[int, object, float]:
     data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(
-        API + path, data=data, headers={"Content-Type": "application/json"}
-    )
+    headers = {"Content-Type": "application/json"}
+    token = api_token()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(API + path, data=data, headers=headers)
     started = time.perf_counter()
     try:
         with urllib.request.urlopen(req, timeout=15) as response:
