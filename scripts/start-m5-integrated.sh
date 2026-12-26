@@ -17,6 +17,11 @@ kafka_port="$(kubectl get service bankstream-kafka-external --namespace bankstre
 [[ -n "$postgres_ip" && -n "$minio_ip" && -n "$kafka_node" && -n "$kafka_port" ]] || { echo "M5 PostgreSQL/MinIO/Kafka services are missing; deploy the M5 services first." >&2; exit 1; }
 
 ./scripts/start-m4.sh
+services=(airflow trino model-api)
+if [[ "${BANKSTREAM_ENABLE_BI:-0}" == 1 ]]; then
+  python3 scripts/prepare-m3-env.py
+  services+=(superset)
+fi
 echo "Building the Spark image for Kubernetes..."
 bankstream_build_kubernetes_spark_image
 docker compose --profile jobs stop spark >/dev/null 2>&1 || true
@@ -32,7 +37,7 @@ echo "Reconnecting Compose analytics/orchestration to Kubernetes PostgreSQL ($po
 BANKSTREAM_POSTGRES_HOST="$postgres_ip" \
 BANKSTREAM_S3_ENDPOINT="http://$minio_ip:9000" \
 BANKSTREAM_KAFKA_BOOTSTRAP_SERVERS="$kafka_node:$kafka_port" \
-  docker compose --profile m2 --profile m3 --profile m4 up -d --build --force-recreate airflow trino superset model-api
+  docker compose --profile m2 --profile m3 --profile m4 up -d --build --force-recreate "${services[@]}"
 kubectl rollout status --namespace bankstream deployment/bankstream-spark-streaming --timeout=300s
 docker compose --profile m2 --profile m3 --profile m4 ps
 echo "Spark streaming runs on Kubernetes and uses Kubernetes Kafka/MinIO. Airflow, Trino, Superset, and the M4 API remain on Compose. Publish M5 events with ./scripts/produce-m5.sh --count 1000."

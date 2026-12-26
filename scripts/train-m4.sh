@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 export DOCKER_CONTEXT="${DOCKER_CONTEXT:-orbstack}"
-"$ROOT/scripts/start-m3.sh"
+"$ROOT/scripts/start-m2.sh"
 docker compose --profile m2 --profile m4 up -d --build mlflow
 for attempt in $(seq 1 60); do
   health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' bankstream-ai-mlflow-1 2>/dev/null || true)"

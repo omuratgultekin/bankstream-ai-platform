@@ -169,8 +169,26 @@ BankStream has two local run modes. **Use Docker Compose for the default, simple
 
 | Mode | Best for | Where services run | Start command |
 |---|---|---|---|
-| Docker Compose (default) | Local development, analytics, and the M1–M4 demo | Compose runs the stack | `./scripts/start-m4.sh` |
+| Docker Compose (default) | Local development, analytics, and the M1–M4 demo | Compose runs the core stack | `./scripts/start-demo.sh` |
 | OrbStack Kubernetes (M5) | Helm/Kubernetes and Kafka → Spark → MinIO demo | M5 core services in Kubernetes; Airflow/Trino/Superset and batch Spark in Compose | `./scripts/start-m5-integrated.sh` |
+
+## One-command local demo
+
+```bash
+./scripts/start-demo.sh              # Console, MLflow, API and risk stream
+./scripts/start-demo.sh --bi         # Include Superset
+./scripts/start-demo.sh --ops        # Include Prometheus and Grafana
+./scripts/start-demo.sh --bi --ops   # Include both
+./scripts/stop-demo.sh               # Stop Compose services, keep volumes
+```
+
+The demo command initializes local credentials when needed, publishes 1,000 synthetic events if Bronze is empty, and triggers the Airflow batch if Silver is missing. It reuses existing data and the active model on subsequent starts. First startup can take several minutes. Optional services already running are left running. The command is for Compose and stops if the OrbStack M5 Spark deployment is active.
+
+Open [BankStream Console](http://localhost:8000/). Use the local `BANKSTREAM_API_TOKEN` in Access settings. Superset is at [localhost:8082](http://localhost:8082) with `--bi` and Grafana at [localhost:3000](http://localhost:3000) with `--ops`. Credentials remain in the private `.env` file.
+
+For an active M5 deployment, use `./scripts/start-m5-integrated.sh`. Set `BANKSTREAM_ENABLE_BI=1` before that command to include Superset. The Compose demo refuses to start while M5 Spark is active to avoid competing consumers. Its stop command also refuses while M5 is active because M5 shares Compose services.
+
+Capture a local resource and scoring snapshot while the demo is running with `python3 scripts/report-local-performance.py --output docs/local-performance-report.md`. See the [measured snapshot](docs/local-performance-report.md), [stream performance](docs/risk-stream-performance.md) and [architecture decisions](docs/architecture-decisions.md).
 
 ## Run locally with Docker Compose
 
@@ -202,9 +220,9 @@ docker compose --profile m2 --profile m4 --profile risk-stream up -d --build ris
 
 If the batch reports that Bronze is missing, wait for Spark to process the events and retry. Enter `BANKSTREAM_API_TOKEN` from your private `.env` in **Access settings**. Open **Live risk stream** and select **Details** on a flagged transaction. On later starts, reuse the persisted Silver data and model with `./scripts/start-m4.sh`.
 
-Open **Superset** at http://localhost:8082 and sign in with `SUPERSET_ADMIN_USERNAME` and `SUPERSET_ADMIN_PASSWORD` from `.env`. The dashboard is **BankStream Transaction Monitoring**.
+For optional BI, run `./scripts/start-m3.sh`. Open **Superset** at http://localhost:8082 and sign in with `SUPERSET_ADMIN_USERNAME` and `SUPERSET_ADMIN_PASSWORD` from `.env`. The dashboard is **BankStream Transaction Monitoring**.
 
-Start M4 locally with `./scripts/start-m4.sh`; it also starts the M1–M3 dependencies. Open the integrated local console at http://localhost:8000/, MLflow at http://127.0.0.1:5000, and the FastAPI docs at http://localhost:8000/docs. The console has Overview, Data Engineering, Fraud Monitoring, and Model Lab screens. Run `./scripts/train-m4.sh` to train a new run from Silver. Stop only M4 with `./scripts/stop-m4.sh`; the model and run history stay in the `mlflow-data` volume.
+Start M4 locally with `./scripts/start-m4.sh`; it starts the M1–M2 dependencies. Silver must already contain data. Use `./scripts/start-demo.sh` for automatic sample setup. Open the integrated local console at http://localhost:8000/, MLflow at http://127.0.0.1:5000, and the FastAPI docs at http://localhost:8000/docs. The console has Overview, Data Engineering, Fraud Monitoring, and Model Lab screens. Run `./scripts/train-m4.sh` to train a new run from Silver. Stop only M4 with `./scripts/stop-m4.sh`; the model and run history stay in the `mlflow-data` volume.
 
 Other local endpoints: Airflow http://localhost:8080 · Trino http://localhost:8081 · MinIO console http://localhost:9001. Check health with `./scripts/status.sh`.
 
